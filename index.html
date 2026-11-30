@@ -1,7 +1,22 @@
 
-hite;padding:22px;margin-bottom:20px;border-radius:12px;box-shadow:0 3px 12px rgba(0,0,0,.06)}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MyLife Locker</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:20px;font-family:Arial,sans-serif;background:#f3f6fb;color:#243047}
+.container{max-width:850px;margin:auto}
+h1{text-align:center;color:#244b85}
+.subtitle{text-align:center;color:#68758a;margin-bottom:25px}
+.card{background:white;padding:22px;margin-bottom:20px;border-radius:12px;box-shadow:0 3px 12px rgba(0,0,0,.06)}
 h2{margin-top:0;color:#244b85;font-size:20px}
-input,select{width:100%;padding:12px;margin:8px 0 14px;border:1px solid #d4dce8;border-radius:7px;font-size:15px;background:white}
+input,select,textarea{width:100%;padding:12px;margin:8px 0 14px;border:1px solid #d4dce8;border-radius:7px;font-size:15px;background:white;font-family:Arial,sans-serif}
+textarea{min-height:80px;resize:vertical}
 button{padding:11px 16px;border:0;border-radius:7px;background:#2864ad;color:white;font-size:14px;cursor:pointer;margin:4px 3px 4px 0}
 button:disabled{opacity:.5}
 .secondary{background:#64748b}
@@ -20,6 +35,12 @@ button:disabled{opacity:.5}
 .status.valid{background:#dcfce7;color:#166534}
 .status.no-date{background:#e8edf5;color:#46546a}
 .top-row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.event-item{border:1px solid #e1e7ef;padding:15px;margin:12px 0;border-radius:9px;overflow-wrap:anywhere}
+.event-item h3{margin:0 0 8px;color:#244b85}
+.event-date{color:#68758a;font-size:14px}
+.event-badge{display:inline-block;padding:5px 9px;border-radius:20px;font-size:12px;margin:7px 0;background:#e8edf5;color:#46546a}
+.event-badge.today{background:#dcfce7;color:#166534}
+.event-badge.past{background:#ffe5e5;color:#b42318}
 @media(min-width:600px){.stats{grid-template-columns:repeat(4,1fr)}}
 
 /* REMINDER POPUP */
@@ -160,6 +181,52 @@ overflow-wrap:anywhere;
 <p>Loading documents...</p>
 </div>
 </div>
+
+<!-- IMPORTANT DATES AND LIFE EVENTS -->
+<div class="card">
+<h2>📅 Important Dates & Life Events</h2>
+<p>Keep track of birthdays, anniversaries and other important dates.</p>
+
+<form id="eventForm">
+<input type="hidden" id="eventId">
+
+<label>Event Title</label>
+<input type="text" id="eventTitle" placeholder="Example: Birthday" required>
+
+<label>Category</label>
+<select id="eventCategory" required>
+<option value="Birthday">Birthday</option>
+<option value="Anniversary">Anniversary</option>
+<option value="Family">Family</option>
+<option value="Personal">Personal</option>
+<option value="Work">Work</option>
+<option value="Other">Other</option>
+</select>
+
+<label>Event Date</label>
+<input type="date" id="eventDate" required>
+
+<label>Notes (optional)</label>
+<textarea id="eventNotes" placeholder="Add a note..."></textarea>
+
+<label>
+<input type="checkbox" id="eventRecurring" style="width:auto;margin:0 6px 0 0">
+Repeat this event every year
+</label>
+
+<br><br>
+<button type="submit" id="eventSaveButton">Add Event</button>
+<button type="button" class="secondary hidden" id="cancelEditButton" onclick="cancelEventEdit()">Cancel Edit</button>
+</form>
+
+<p id="eventMessage" class="message"></p>
+
+<h2 style="margin-top:25px">My Important Dates</h2>
+<div id="eventsList">
+<p>Loading events...</p>
+</div>
+</div>
+
 </div>
 </div>
 
@@ -188,6 +255,7 @@ const BUCKET = "locker-files";
 
 let currentUser = null;
 let allDocuments = [];
+let allEvents = [];
 let expiryPopupShown = false;
 
 // SIGN UP
@@ -276,6 +344,7 @@ await supabaseClient.auth.signOut();
 
 currentUser = null;
 allDocuments = [];
+allEvents = [];
 expiryPopupShown = false;
 
 closeExpiryPopup();
@@ -304,6 +373,7 @@ document.getElementById("welcomeMessage").textContent =
 "Logged in as " + currentUser.email;
 
 await loadDocuments();
+await loadLifeEvents();
 }
 
 // EXPIRY STATUS
@@ -430,7 +500,6 @@ allDocuments = data || [];
 updateExpirySummary();
 filterDocuments();
 
-// Wait briefly for dashboard rendering, then show popup
 expiryPopupShown = false;
 setTimeout(showExpiryPopup,500);
 }
@@ -627,6 +696,261 @@ return;
 
 alert("Document deleted successfully.");
 await loadDocuments();
+}
+
+// ================================
+// IMPORTANT DATES & LIFE EVENTS
+// ================================
+
+function parseLocalDate(dateString){
+const parts = dateString.split("-").map(Number);
+return new Date(parts[0],parts[1]-1,parts[2]);
+}
+
+function formatEventDate(date){
+return date.toLocaleDateString("en-IN",{
+day:"numeric",
+month:"long",
+year:"numeric"
+});
+}
+
+function dateDifference(date){
+const today = new Date();
+today.setHours(0,0,0,0);
+
+const first = Date.UTC(today.getFullYear(),today.getMonth(),today.getDate());
+const second = Date.UTC(date.getFullYear(),date.getMonth(),date.getDate());
+
+return Math.round((second-first)/86400000);
+}
+
+function getNextEventDate(item){
+const originalDate = parseLocalDate(item.event_date);
+
+if(!item.is_recurring){
+return originalDate;
+}
+
+const today = new Date();
+today.setHours(0,0,0,0);
+
+function makeOccurrence(year){
+const month = originalDate.getMonth();
+const day = originalDate.getDate();
+
+let occurrence = new Date(year,month,day);
+
+// Handle February 29 in non-leap years.
+if(occurrence.getMonth() !== month){
+occurrence = new Date(year,1,28);
+}
+
+return occurrence;
+}
+
+let nextDate = makeOccurrence(today.getFullYear());
+
+if(nextDate < today){
+nextDate = makeOccurrence(today.getFullYear()+1);
+}
+
+return nextDate;
+}
+
+function getEventCategoryEmoji(category){
+const emojis = {
+Birthday:"🎂",
+Anniversary:"❤️",
+Family:"👨‍👩‍👧",
+Personal:"⭐",
+Work:"💼",
+Other:"📌"
+};
+
+return emojis[category] || "📌";
+}
+
+// LOAD EVENTS
+async function loadLifeEvents(){
+const list = document.getElementById("eventsList");
+list.innerHTML = "<p>Loading events...</p>";
+
+const {data,error} = await supabaseClient
+.from("life_events")
+.select("*")
+.eq("user_id",currentUser.id)
+.order("event_date",{ascending:true});
+
+if(error){
+list.innerHTML = "<p>Could not load events: " + escapeHTML(error.message) + "</p>";
+return;
+}
+
+allEvents = data || [];
+displayLifeEvents();
+}
+
+// DISPLAY EVENTS
+function displayLifeEvents(){
+const list = document.getElementById("eventsList");
+
+if(allEvents.length === 0){
+list.innerHTML = "<p>No important dates added yet. Add your first event above!</p>";
+return;
+}
+
+const sortedEvents = [...allEvents].sort((a,b)=>{
+return getNextEventDate(a)-getNextEventDate(b);
+});
+
+list.innerHTML = sortedEvents.map(item=>{
+const nextDate = getNextEventDate(item);
+const days = dateDifference(nextDate);
+
+let badgeText = "";
+let badgeClass = "";
+
+if(days === 0){
+badgeText = "Today";
+badgeClass = "today";
+}else if(days > 0){
+badgeText = "In " + days + " days";
+}else{
+badgeText = "Past event";
+badgeClass = "past";
+}
+
+return `
+<div class="event-item">
+<h3>${getEventCategoryEmoji(item.event_category)} ${escapeHTML(item.event_title)}</h3>
+<p><strong>Category:</strong> ${escapeHTML(item.event_category)}</p>
+<p class="event-date"><strong>Date:</strong> ${formatEventDate(nextDate)}</p>
+<span class="event-badge ${badgeClass}">${badgeText}</span>
+${item.is_recurring ? '<p class="event-date">🔁 Repeats every year</p>' : ''}
+${item.notes ? '<p><strong>Notes:</strong> ' + escapeHTML(item.notes) + '</p>' : ''}
+<br>
+<button onclick="editLifeEvent(${Number(item.id)})">Edit</button>
+<button class="danger" onclick="deleteLifeEvent(${Number(item.id)})">Delete</button>
+</div>
+`;
+}).join("");
+}
+
+// ADD OR UPDATE EVENT
+document.getElementById("eventForm").addEventListener("submit",async function(event){
+event.preventDefault();
+
+if(!currentUser) return;
+
+const id = document.getElementById("eventId").value;
+const title = document.getElementById("eventTitle").value.trim();
+const category = document.getElementById("eventCategory").value;
+const date = document.getElementById("eventDate").value;
+const notes = document.getElementById("eventNotes").value.trim();
+const recurring = document.getElementById("eventRecurring").checked;
+
+const message = document.getElementById("eventMessage");
+const button = document.getElementById("eventSaveButton");
+
+if(!title || !date){
+message.textContent = "Please enter an event title and date.";
+return;
+}
+
+button.disabled = true;
+message.textContent = id ? "Updating event..." : "Adding event...";
+
+const eventData = {
+event_title:title,
+event_category:category,
+event_date:date,
+notes:notes || null,
+is_recurring:recurring,
+user_id:currentUser.id
+};
+
+let result;
+
+if(id){
+result = await supabaseClient
+.from("life_events")
+.update(eventData)
+.eq("id",Number(id))
+.eq("user_id",currentUser.id);
+}else{
+result = await supabaseClient
+.from("life_events")
+.insert(eventData);
+}
+
+button.disabled = false;
+
+if(result.error){
+message.textContent = "Could not save event: " + result.error.message;
+return;
+}
+
+message.textContent = id ? "Event updated successfully!" : "Event added successfully!";
+
+cancelEventEdit();
+await loadLifeEvents();
+});
+
+// EDIT EVENT
+function editLifeEvent(id){
+const item = allEvents.find(event=>Number(event.id) === Number(id));
+
+if(!item) return;
+
+document.getElementById("eventId").value = item.id;
+document.getElementById("eventTitle").value = item.event_title;
+document.getElementById("eventCategory").value = item.event_category;
+document.getElementById("eventDate").value = item.event_date;
+document.getElementById("eventNotes").value = item.notes || "";
+document.getElementById("eventRecurring").checked = item.is_recurring;
+
+document.getElementById("eventSaveButton").textContent = "Update Event";
+document.getElementById("cancelEditButton").classList.remove("hidden");
+document.getElementById("eventMessage").textContent = "Editing event...";
+
+document.getElementById("eventForm").scrollIntoView({
+behavior:"smooth",
+block:"center"
+});
+}
+
+// CANCEL EDIT
+function cancelEventEdit(){
+document.getElementById("eventForm").reset();
+document.getElementById("eventId").value = "";
+document.getElementById("eventSaveButton").textContent = "Add Event";
+document.getElementById("cancelEditButton").classList.add("hidden");
+}
+
+// DELETE EVENT
+async function deleteLifeEvent(id){
+const item = allEvents.find(event=>Number(event.id) === Number(id));
+
+if(!item) return;
+
+if(!confirm("Are you sure you want to delete this event?")){
+return;
+}
+
+const {error} = await supabaseClient
+.from("life_events")
+.delete()
+.eq("id",Number(id))
+.eq("user_id",currentUser.id);
+
+if(error){
+alert("Could not delete event: " + error.message);
+return;
+}
+
+document.getElementById("eventMessage").textContent = "Event deleted successfully.";
+await loadLifeEvents();
 }
 
 // START APPLICATION
