@@ -117,14 +117,16 @@ const supabaseClient = window.supabase.createClient(
 
 const message = document.getElementById('message');
 
+let isPasswordRecovery = false;
+
 function showMessage(text) {
   message.textContent = text;
 }
 
 function hideAllScreens() {
-  document.getElementById('authBox').style.display='none';
-  document.getElementById('dashboard').style.display='none';
-  document.getElementById('resetBox').style.display='none';
+  document.getElementById('authBox').style.display = 'none';
+  document.getElementById('dashboard').style.display = 'none';
+  document.getElementById('resetBox').style.display = 'none';
 }
 
 // SIGNUP
@@ -134,7 +136,7 @@ async function signUp() {
   const email = document.getElementById('email').value.trim();
   const password = document.getElementById('password').value;
 
-  if(!email || password.length < 6) {
+  if (!email || password.length < 6) {
     showMessage('Enter a valid email and password of at least 6 characters.');
     return;
   }
@@ -146,14 +148,14 @@ async function signUp() {
     const {data,error} = await supabaseClient.auth.signUp({
       email,
       password,
-      options:{
-        emailRedirectTo:window.location.origin + window.location.pathname
+      options: {
+        emailRedirectTo: window.location.origin + window.location.pathname
       }
     });
 
-    if(error) throw error;
+    if (error) throw error;
 
-    if(data.session) {
+    if (data.session) {
       await showDashboard();
     } else {
       showMessage('Account created! Please check your email.');
@@ -171,7 +173,7 @@ async function signIn() {
   const email = document.getElementById('email').value.trim();
   const password = document.getElementById('password').value;
 
-  if(!email || !password) {
+  if (!email || !password) {
     showMessage('Enter email and password.');
     return;
   }
@@ -185,7 +187,7 @@ async function signIn() {
       password
     });
 
-    if(error) throw error;
+    if (error) throw error;
 
     await showDashboard();
 
@@ -200,7 +202,7 @@ async function resetPassword() {
 
   const email = document.getElementById('email').value.trim();
 
-  if(!email) {
+  if (!email) {
     showMessage('Enter your email first.');
     return;
   }
@@ -212,11 +214,11 @@ async function resetPassword() {
     const {error} = await supabaseClient.auth.resetPasswordForEmail(
       email,
       {
-        redirectTo:window.location.origin + window.location.pathname
+        redirectTo: window.location.origin + window.location.pathname
       }
     );
 
-    if(error) throw error;
+    if (error) throw error;
 
     showMessage('Password reset link sent. Please check your email.');
 
@@ -231,8 +233,7 @@ function showResetScreen() {
 
   hideAllScreens();
 
-  document.getElementById('resetBox').style.display='block';
-
+  document.getElementById('resetBox').style.display = 'block';
 }
 
 // SAVE NEW PASSWORD
@@ -243,41 +244,43 @@ async function updatePassword() {
   const confirmPassword = document.getElementById('confirmPassword').value;
   const status = document.getElementById('resetMessage');
 
-  if(newPassword.length < 6) {
-    status.textContent='Password must contain at least 6 characters.';
+  if (newPassword.length < 6) {
+    status.textContent = 'Password must contain at least 6 characters.';
     return;
   }
 
-  if(newPassword !== confirmPassword) {
-    status.textContent='Passwords do not match.';
+  if (newPassword !== confirmPassword) {
+    status.textContent = 'Passwords do not match.';
     return;
   }
 
-  status.textContent='Updating password...';
+  status.textContent = 'Updating password...';
 
   try {
 
     const {error} = await supabaseClient.auth.updateUser({
-      password:newPassword
+      password: newPassword
     });
 
-    if(error) throw error;
+    if (error) throw error;
 
-    status.textContent='Password updated successfully! Please log in with your new password.';
+    status.textContent = 'Password updated successfully!';
 
-    document.getElementById('newPassword').value='';
-    document.getElementById('confirmPassword').value='';
+    document.getElementById('newPassword').value = '';
+    document.getElementById('confirmPassword').value = '';
 
     await supabaseClient.auth.signOut();
 
-    hideAllScreens();
-    document.getElementById('authBox').style.display='block';
+    isPasswordRecovery = false;
 
-    showMessage('Your password has been changed. Please log in.');
+    hideAllScreens();
+    document.getElementById('authBox').style.display = 'block';
+
+    showMessage('Your password has been changed. Please log in with your new password.');
 
   } catch(error) {
 
-    status.textContent='Error: ' + error.message;
+    status.textContent = 'Error: ' + error.message;
 
   }
 }
@@ -288,10 +291,9 @@ async function showDashboard() {
 
   hideAllScreens();
 
-  document.getElementById('dashboard').style.display='block';
+  document.getElementById('dashboard').style.display = 'block';
 
   await loadDocuments();
-
 }
 
 // UPLOAD DOCUMENT
@@ -302,17 +304,17 @@ async function uploadDocument() {
   const category = document.getElementById('category').value;
   const status = document.getElementById('uploadMessage');
 
-  if(!file) {
-    status.textContent='Please select a document first.';
+  if (!file) {
+    status.textContent = 'Please select a document first.';
     return;
   }
 
-  if(file.size > 10 * 1024 * 1024) {
-    status.textContent='Maximum file size is 10 MB.';
+  if (file.size > 10 * 1024 * 1024) {
+    status.textContent = 'Maximum file size is 10 MB.';
     return;
   }
 
-  status.textContent='Uploading...';
+  status.textContent = 'Uploading...';
 
   let filePath;
 
@@ -321,31 +323,31 @@ async function uploadDocument() {
     const {data:{user},error:userError} =
       await supabaseClient.auth.getUser();
 
-    if(userError || !user) {
+    if (userError || !user) {
       throw new Error('Please log in again.');
     }
 
     const uniqueName =
-      Date.now() + '-' + file.name.replace(/[\/\\]/g,'_');
+      Date.now() + '-' + file.name.replace(/[\/\\]/g, '_');
 
     filePath = user.id + '/' + uniqueName;
 
     const {error:uploadError} = await supabaseClient.storage
       .from('locker-files')
-      .upload(filePath,file);
+      .upload(filePath, file);
 
-    if(uploadError) throw uploadError;
+    if (uploadError) throw uploadError;
 
     const {error:dbError} = await supabaseClient
       .from('locker_documents')
       .insert({
-        user_id:user.id,
-        document_name:file.name,
-        file_path:filePath,
-        category:category
+        user_id: user.id,
+        document_name: file.name,
+        file_path: filePath,
+        category: category
       });
 
-    if(dbError) {
+    if (dbError) {
 
       await supabaseClient.storage
         .from('locker-files')
@@ -354,15 +356,15 @@ async function uploadDocument() {
       throw dbError;
     }
 
-    status.textContent='Document uploaded successfully!';
+    status.textContent = 'Document uploaded successfully!';
 
-    document.getElementById('documentFile').value='';
+    document.getElementById('documentFile').value = '';
 
     await loadDocuments();
 
   } catch(error) {
 
-    status.textContent='Upload failed: ' + error.message;
+    status.textContent = 'Upload failed: ' + error.message;
 
   }
 }
@@ -373,7 +375,7 @@ async function loadDocuments() {
 
   const list = document.getElementById('documentList');
 
-  list.textContent='Loading documents...';
+  list.textContent = 'Loading documents...';
 
   try {
 
@@ -381,42 +383,42 @@ async function loadDocuments() {
       .from('locker_documents')
       .select('id,user_id,document_name,file_path,category');
 
-    if(error) throw error;
+    if (error) throw error;
 
     list.replaceChildren();
 
-    if(!data || data.length===0) {
-      list.textContent='No documents uploaded yet.';
+    if (!data || data.length === 0) {
+      list.textContent = 'No documents uploaded yet.';
       return;
     }
 
     data.forEach(doc => {
 
       const item = document.createElement('div');
-      item.className='document';
+      item.className = 'document';
 
       const name = document.createElement('strong');
-      name.textContent=doc.document_name;
+      name.textContent = doc.document_name;
 
       const category = document.createElement('p');
-      category.textContent='Category: ' + doc.category;
+      category.textContent = 'Category: ' + doc.category;
 
       const view = document.createElement('button');
-      view.textContent='View';
+      view.textContent = 'View';
 
-      view.addEventListener('click',()=>{
+      view.addEventListener('click', () => {
         viewDocument(doc.file_path);
       });
 
       const remove = document.createElement('button');
-      remove.textContent='Delete';
-      remove.className='secondary';
+      remove.textContent = 'Delete';
+      remove.className = 'secondary';
 
-      remove.addEventListener('click',()=>{
+      remove.addEventListener('click', () => {
         deleteDocument(doc);
       });
 
-      item.append(name,category,view,remove);
+      item.append(name, category, view, remove);
 
       list.appendChild(item);
 
@@ -424,7 +426,7 @@ async function loadDocuments() {
 
   } catch(error) {
 
-    list.textContent='Could not load documents: ' + error.message;
+    list.textContent = 'Could not load documents: ' + error.message;
 
   }
 }
@@ -437,11 +439,11 @@ async function viewDocument(path) {
 
     const {data,error} = await supabaseClient.storage
       .from('locker-files')
-      .createSignedUrl(path,60);
+      .createSignedUrl(path, 60);
 
-    if(error) throw error;
+    if (error) throw error;
 
-    window.open(data.signedUrl,'_blank','noopener,noreferrer');
+    window.open(data.signedUrl, '_blank', 'noopener,noreferrer');
 
   } catch(error) {
 
@@ -454,7 +456,7 @@ async function viewDocument(path) {
 
 async function deleteDocument(doc) {
 
-  if(!confirm('Are you sure you want to delete this document?')) return;
+  if (!confirm('Are you sure you want to delete this document?')) return;
 
   try {
 
@@ -462,15 +464,15 @@ async function deleteDocument(doc) {
       .from('locker-files')
       .remove([doc.file_path]);
 
-    if(storageError) throw storageError;
+    if (storageError) throw storageError;
 
     const {error:dbError} = await supabaseClient
       .from('locker_documents')
       .delete()
-      .eq('id',doc.id)
-      .eq('user_id',doc.user_id);
+      .eq('id', doc.id)
+      .eq('user_id', doc.user_id);
 
-    if(dbError) {
+    if (dbError) {
       alert('File deleted but database record could not be removed: ' + dbError.message);
       return;
     }
@@ -492,36 +494,40 @@ async function signOut() {
 
   const {error} = await supabaseClient.auth.signOut();
 
-  if(error) {
+  if (error) {
     alert(error.message);
     return;
   }
 
+  isPasswordRecovery = false;
+
   hideAllScreens();
 
-  document.getElementById('authBox').style.display='block';
+  document.getElementById('authBox').style.display = 'block';
 
   showMessage('You have logged out.');
-
 }
 
 // AUTHENTICATION STATE
 
-supabaseClient.auth.onAuthStateChange((event,session) => {
+supabaseClient.auth.onAuthStateChange((event, session) => {
 
-  if(event === 'PASSWORD_RECOVERY') {
+  if (event === 'PASSWORD_RECOVERY') {
+    isPasswordRecovery = true;
     showResetScreen();
+    return;
   }
 
-  if(event === 'SIGNED_IN' && session) {
+  if (event === 'SIGNED_IN' && session && !isPasswordRecovery) {
     hideAllScreens();
-    document.getElementById('dashboard').style.display='block';
-    setTimeout(loadDocuments,0);
+    document.getElementById('dashboard').style.display = 'block';
+    setTimeout(loadDocuments, 0);
   }
 
-  if(event === 'SIGNED_OUT') {
+  if (event === 'SIGNED_OUT') {
+    isPasswordRecovery = false;
     hideAllScreens();
-    document.getElementById('authBox').style.display='block';
+    document.getElementById('authBox').style.display = 'block';
   }
 
 });
@@ -532,17 +538,21 @@ async function checkLogin() {
 
   const {data,error} = await supabaseClient.auth.getSession();
 
-  if(error) {
+  if (error) {
     showMessage(error.message);
     return;
   }
 
-  if(data.session) {
-    await showDashboard();
-  } else {
-    document.getElementById('authBox').style.display='block';
+  if (isPasswordRecovery) {
+    showResetScreen();
+    return;
   }
 
+  if (data.session) {
+    await showDashboard();
+  } else {
+    document.getElementById('authBox').style.display = 'block';
+  }
 }
 
 checkLogin();
