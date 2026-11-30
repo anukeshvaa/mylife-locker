@@ -44,6 +44,7 @@ button:disabled{opacity:.5}
 <h1>MyLife Locker</h1>
 <p class="subtitle">Your important documents, safely organised.</p>
 
+<!-- LOGIN AND SIGNUP -->
 <div class="card" id="authSection">
 <h2>Welcome to MyLife Locker</h2>
 <input type="email" id="email" placeholder="Enter your email">
@@ -54,6 +55,7 @@ button:disabled{opacity:.5}
 <p id="authMessage" class="message"></p>
 </div>
 
+<!-- DASHBOARD -->
 <div id="dashboard" class="hidden">
 
 <div class="card">
@@ -66,29 +68,37 @@ button:disabled{opacity:.5}
 </div>
 </div>
 
-<!-- SMART EXPIRY DASHBOARD -->
+<!-- SMART EXPIRY COUNTERS -->
 <div class="stats">
+
 <div class="stat">
 <div class="stat-label">Total Documents</div>
 <div class="stat-number" id="totalCount">0</div>
 </div>
+
 <div class="stat">
 <div class="stat-label">Expired</div>
 <div class="stat-number" id="expiredCount">0</div>
 </div>
+
 <div class="stat">
 <div class="stat-label">Expiring Soon</div>
 <div class="stat-number" id="soonCount">0</div>
 </div>
+
 <div class="stat">
 <div class="stat-label">Valid</div>
 <div class="stat-number" id="validCount">0</div>
 </div>
+
 </div>
 
+<!-- ADD DOCUMENT -->
 <div class="card">
 <h2>Add a New Document</h2>
+
 <form id="uploadForm">
+
 <label>Document Name</label>
 <input type="text" id="documentName" placeholder="Example: Aadhaar Card" required>
 
@@ -111,213 +121,500 @@ button:disabled{opacity:.5}
 <input type="file" id="documentFile" accept=".pdf,image/*" required>
 
 <button type="submit" id="uploadButton">Upload Document</button>
+
 </form>
+
 <p id="uploadMessage" class="message"></p>
 </div>
 
+<!-- MY DOCUMENTS -->
 <div class="card">
+
 <h2>My Documents</h2>
+
+<label>Filter by Expiry Status</label>
+<select id="statusFilter" onchange="filterDocuments()">
+<option value="all">All Documents</option>
+<option value="expired">Expired</option>
+<option value="soon">Expiring Soon</option>
+<option value="valid">Valid</option>
+<option value="no-date">No Expiry Date</option>
+</select>
+
+<label>Search Documents</label>
 <input type="text" id="searchInput" placeholder="Search by document name or category..." oninput="filterDocuments()">
-<div id="documentsList"><p>Loading documents...</p></div>
+
+<div id="documentsList">
+<p>Loading documents...</p>
 </div>
 
+</div>
 </div>
 </div>
 
 <script>
 const SUPABASE_URL = "https://cwiqkwbnmblafcsxvfth.supabase.co";
 const SUPABASE_KEY = "sb_publishable_wOxLf6pA1Npg1X28m5_fXw_uBCOb5by";
-const supabaseClient = window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+
+const supabaseClient = window.supabase.createClient(
+SUPABASE_URL,
+SUPABASE_KEY
+);
+
 const BUCKET = "locker-files";
 
 let currentUser = null;
 let allDocuments = [];
 
+// SIGN UP
 async function signUp(){
-const email=document.getElementById("email").value.trim();
-const password=document.getElementById("password").value;
-const message=document.getElementById("authMessage");
-if(!email||!password){message.textContent="Please enter email and password.";return}
-message.textContent="Creating account...";
-const {data,error}=await supabaseClient.auth.signUp({email,password});
-if(error){message.textContent=error.message;return}
-if(data.session){message.textContent="Account created.";await checkSession()}
-else{message.textContent="Account created. Please check your email and confirm your account before logging in."}
+
+const email = document.getElementById("email").value.trim();
+const password = document.getElementById("password").value;
+const message = document.getElementById("authMessage");
+
+if(!email || !password){
+message.textContent = "Please enter email and password.";
+return;
 }
 
+message.textContent = "Creating account...";
+
+const {data,error} = await supabaseClient.auth.signUp({
+email,
+password
+});
+
+if(error){
+message.textContent = error.message;
+return;
+}
+
+if(data.session){
+message.textContent = "Account created.";
+await checkSession();
+}else{
+message.textContent = "Account created. Please check your email and confirm your account before logging in.";
+}
+}
+
+// LOGIN
 async function signIn(){
-const email=document.getElementById("email").value.trim();
-const password=document.getElementById("password").value;
-const message=document.getElementById("authMessage");
-if(!email||!password){message.textContent="Please enter email and password.";return}
-message.textContent="Logging in...";
-const {data,error}=await supabaseClient.auth.signInWithPassword({email,password});
-if(error){message.textContent=error.message;return}
-currentUser=data.user;
+
+const email = document.getElementById("email").value.trim();
+const password = document.getElementById("password").value;
+const message = document.getElementById("authMessage");
+
+if(!email || !password){
+message.textContent = "Please enter email and password.";
+return;
+}
+
+message.textContent = "Logging in...";
+
+const {data,error} = await supabaseClient.auth.signInWithPassword({
+email,
+password
+});
+
+if(error){
+message.textContent = error.message;
+return;
+}
+
+currentUser = data.user;
 await showDashboard();
 }
 
+// FORGOT PASSWORD
 async function resetPassword(){
-const email=document.getElementById("email").value.trim();
-const message=document.getElementById("authMessage");
-if(!email){message.textContent="Please enter your registered email first.";return}
-message.textContent="Sending password reset email...";
-const {error}=await supabaseClient.auth.resetPasswordForEmail(email,{
-redirectTo:window.location.origin+window.location.pathname
-});
-if(error){message.textContent=error.message;return}
-message.textContent="Password reset email requested. Check your inbox.";
+
+const email = document.getElementById("email").value.trim();
+const message = document.getElementById("authMessage");
+
+if(!email){
+message.textContent = "Please enter your registered email first.";
+return;
 }
 
+message.textContent = "Sending password reset email...";
+
+const {error} = await supabaseClient.auth.resetPasswordForEmail(email,{
+redirectTo: window.location.origin + window.location.pathname
+});
+
+if(error){
+message.textContent = error.message;
+return;
+}
+
+message.textContent = "Password reset email requested. Check your inbox.";
+}
+
+// LOGOUT
 async function signOut(){
+
 await supabaseClient.auth.signOut();
-currentUser=null;
-allDocuments=[];
+
+currentUser = null;
+allDocuments = [];
+
 document.getElementById("dashboard").classList.add("hidden");
 document.getElementById("authSection").classList.remove("hidden");
 }
 
+// CHECK SESSION
 async function checkSession(){
-const {data}=await supabaseClient.auth.getSession();
-if(data.session){currentUser=data.session.user;await showDashboard()}
+
+const {data} = await supabaseClient.auth.getSession();
+
+if(data.session){
+currentUser = data.session.user;
+await showDashboard();
+}
 }
 
+// SHOW DASHBOARD
 async function showDashboard(){
+
 document.getElementById("authSection").classList.add("hidden");
 document.getElementById("dashboard").classList.remove("hidden");
-document.getElementById("welcomeMessage").textContent="Logged in as "+currentUser.email;
+
+document.getElementById("welcomeMessage").textContent =
+"Logged in as " + currentUser.email;
+
 await loadDocuments();
 }
 
+// EXPIRY STATUS
 function getExpiryInfo(date){
-if(!date)return{text:"No expiry date",className:"no-date",status:"no-date"};
-const today=new Date();
+
+if(!date){
+return {
+text:"No expiry date",
+className:"no-date",
+status:"no-date"
+};
+}
+
+const today = new Date();
 today.setHours(0,0,0,0);
-const expiry=new Date(date+"T00:00:00");
-const difference=Math.ceil((expiry-today)/(1000*60*60*24));
-if(difference<0)return{text:"Expired",className:"expired",status:"expired"};
-if(difference<=30)return{text:"Expiring in "+difference+" days",className:"soon",status:"soon"};
-return{text:"Valid",className:"valid",status:"valid"};
+
+const expiry = new Date(date + "T00:00:00");
+
+const difference = Math.ceil(
+(expiry - today) / (1000 * 60 * 60 * 24)
+);
+
+if(difference < 0){
+return {
+text:"Expired",
+className:"expired",
+status:"expired"
+};
 }
 
+if(difference <= 30){
+return {
+text:"Expiring in " + difference + " days",
+className:"soon",
+status:"soon"
+};
+}
+
+return {
+text:"Valid",
+className:"valid",
+status:"valid"
+};
+}
+
+// UPDATE DASHBOARD COUNTERS
 function updateExpirySummary(){
-let expired=0,soon=0,valid=0;
+
+let expired = 0;
+let soon = 0;
+let valid = 0;
+
 allDocuments.forEach(doc=>{
-const info=getExpiryInfo(doc.expiry_date);
-if(info.status==="expired")expired++;
-else if(info.status==="soon")soon++;
-else if(info.status==="valid")valid++;
+
+const info = getExpiryInfo(doc.expiry_date);
+
+if(info.status === "expired") expired++;
+else if(info.status === "soon") soon++;
+else if(info.status === "valid") valid++;
+
 });
-document.getElementById("totalCount").textContent=allDocuments.length;
-document.getElementById("expiredCount").textContent=expired;
-document.getElementById("soonCount").textContent=soon;
-document.getElementById("validCount").textContent=valid;
+
+document.getElementById("totalCount").textContent = allDocuments.length;
+document.getElementById("expiredCount").textContent = expired;
+document.getElementById("soonCount").textContent = soon;
+document.getElementById("validCount").textContent = valid;
 }
 
+// LOAD DOCUMENTS
 async function loadDocuments(){
-const list=document.getElementById("documentsList");
-list.innerHTML="<p>Loading documents...</p>";
-const {data,error}=await supabaseClient.from("locker_documents")
-.select("*").eq("user_id",currentUser.id).order("id",{ascending:false});
-if(error){list.innerHTML="<p>Could not load documents: "+escapeHTML(error.message)+"</p>";return}
-allDocuments=data||[];
+
+const list = document.getElementById("documentsList");
+
+list.innerHTML = "<p>Loading documents...</p>";
+
+const {data,error} = await supabaseClient
+.from("locker_documents")
+.select("*")
+.eq("user_id",currentUser.id)
+.order("id",{ascending:false});
+
+if(error){
+list.innerHTML = "<p>Could not load documents: " + escapeHTML(error.message) + "</p>";
+return;
+}
+
+allDocuments = data || [];
+
 updateExpirySummary();
 filterDocuments();
 }
 
+// ESCAPE HTML
 function escapeHTML(value){
-return String(value??"").replace(/[&<>"']/g,char=>({
-"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+
+return String(value ?? "").replace(/[&<>"']/g,char=>({
+"&":"&amp;",
+"<":"&lt;",
+">":"&gt;",
+'"':"&quot;",
+"'":"&#39;"
 })[char]);
 }
 
+// FILTER DOCUMENTS
 function filterDocuments(){
-const search=document.getElementById("searchInput").value.toLowerCase().trim();
-const filtered=allDocuments.filter(doc=>
-(doc.document_name||"").toLowerCase().includes(search)||
-(doc.category||"").toLowerCase().includes(search)
-);
+
+const search = document.getElementById("searchInput").value.toLowerCase().trim();
+
+const selectedStatus = document.getElementById("statusFilter").value;
+
+const filtered = allDocuments.filter(doc=>{
+
+const nameMatch =
+(doc.document_name || "").toLowerCase().includes(search);
+
+const categoryMatch =
+(doc.category || "").toLowerCase().includes(search);
+
+const info = getExpiryInfo(doc.expiry_date);
+
+const statusMatch =
+selectedStatus === "all" ||
+info.status === selectedStatus;
+
+return (nameMatch || categoryMatch) && statusMatch;
+
+});
+
 displayDocuments(filtered);
 }
 
+// DISPLAY DOCUMENTS
 function displayDocuments(documents){
-const list=document.getElementById("documentsList");
-if(!documents.length){list.innerHTML="<p>No documents found.</p>";return}
-list.innerHTML=documents.map(doc=>{
-const info=getExpiryInfo(doc.expiry_date);
-return `
-<div class="document">
-<h3>${escapeHTML(doc.document_name)}</h3>
-<p><strong>Category:</strong> ${escapeHTML(doc.category)}</p>
-<p><strong>Expiry Date:</strong> ${doc.expiry_date?escapeHTML(doc.expiry_date):"Not provided"}</p>
-<span class="status ${info.className}">${escapeHTML(info.text)}</span><br>
-<button onclick="viewDocument(${Number(doc.id)})">View</button>
-<button class="danger" onclick="deleteDocument(${Number(doc.id)})">Delete</button>
-</div>`;
-}).join("");
+
+const list = document.getElementById("documentsList");
+
+if(!documents.length){
+list.innerHTML = "<p>No documents found for this filter.</p>";
+return;
 }
 
+list.innerHTML = documents.map(doc=>{
+
+const info = getExpiryInfo(doc.expiry_date);
+
+return `
+<div class="document">
+
+<h3>${escapeHTML(doc.document_name)}</h3>
+
+<p><strong>Category:</strong> ${escapeHTML(doc.category)}</p>
+
+<p><strong>Expiry Date:</strong>
+${doc.expiry_date ? escapeHTML(doc.expiry_date) : "Not provided"}
+</p>
+
+<span class="status ${info.className}">
+${escapeHTML(info.text)}
+</span>
+
+<br>
+
+<button onclick="viewDocument(${Number(doc.id)})">View</button>
+
+<button class="danger" onclick="deleteDocument(${Number(doc.id)})">Delete</button>
+
+</div>
+`;
+
+}).join("");
+
+}
+
+// UPLOAD DOCUMENT
 document.getElementById("uploadForm").addEventListener("submit",async function(event){
+
 event.preventDefault();
-if(!currentUser)return;
-const name=document.getElementById("documentName").value.trim();
-const category=document.getElementById("category").value;
-const expiryDate=document.getElementById("expiryDate").value;
-const file=document.getElementById("documentFile").files[0];
-const message=document.getElementById("uploadMessage");
-const button=document.getElementById("uploadButton");
-if(!file){message.textContent="Please select a file.";return}
-const allowedTypes=["application/pdf","image/jpeg","image/png","image/webp","image/gif"];
-if(!allowedTypes.includes(file.type)){message.textContent="Please upload a PDF or supported image.";return}
-if(file.size>10*1024*1024){message.textContent="File size must be less than 10 MB.";return}
-button.disabled=true;
-message.textContent="Uploading document...";
-const safeName=file.name.replace(/[^a-zA-Z0-9._-]/g,"_");
-const filePath=currentUser.id+"/"+Date.now()+"_"+safeName;
+
+if(!currentUser) return;
+
+const name = document.getElementById("documentName").value.trim();
+const category = document.getElementById("category").value;
+const expiryDate = document.getElementById("expiryDate").value;
+const file = document.getElementById("documentFile").files[0];
+
+const message = document.getElementById("uploadMessage");
+const button = document.getElementById("uploadButton");
+
+if(!file){
+message.textContent = "Please select a file.";
+return;
+}
+
+const allowedTypes = [
+"application/pdf",
+"image/jpeg",
+"image/png",
+"image/webp",
+"image/gif"
+];
+
+if(!allowedTypes.includes(file.type)){
+message.textContent = "Please upload a PDF or supported image.";
+return;
+}
+
+if(file.size > 10 * 1024 * 1024){
+message.textContent = "File size must be less than 10 MB.";
+return;
+}
+
+button.disabled = true;
+message.textContent = "Uploading document...";
+
+const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g,"_");
+
+const filePath = currentUser.id + "/" + Date.now() + "_" + safeName;
+
 try{
-const {error:uploadError}=await supabaseClient.storage.from(BUCKET).upload(filePath,file);
-if(uploadError)throw uploadError;
-const {error:insertError}=await supabaseClient.from("locker_documents").insert({
+
+const {error:uploadError} = await supabaseClient
+.storage
+.from(BUCKET)
+.upload(filePath,file);
+
+if(uploadError) throw uploadError;
+
+const {error:insertError} = await supabaseClient
+.from("locker_documents")
+.insert({
 user_id:currentUser.id,
 document_name:name,
 category:category,
-expiry_date:expiryDate||null,
+expiry_date:expiryDate || null,
 file_path:filePath
 });
+
 if(insertError){
-await supabaseClient.storage.from(BUCKET).remove([filePath]);
+
+await supabaseClient.storage
+.from(BUCKET)
+.remove([filePath]);
+
 throw insertError;
 }
-message.textContent="Document uploaded successfully!";
+
+message.textContent = "Document uploaded successfully!";
+
 document.getElementById("uploadForm").reset();
+
 await loadDocuments();
+
 }catch(error){
-message.textContent="Upload failed: "+error.message;
-}finally{button.disabled=false}
+
+message.textContent = "Upload failed: " + error.message;
+
+}finally{
+
+button.disabled = false;
+
+}
+
 });
 
+// VIEW DOCUMENT
 async function viewDocument(id){
-const doc=allDocuments.find(item=>Number(item.id)===Number(id));
-if(!doc){alert("Document not found.");return}
-const {data,error}=await supabaseClient.storage.from(BUCKET).createSignedUrl(doc.file_path,60);
-if(error){alert("Could not open document: "+error.message);return}
+
+const doc = allDocuments.find(item=>Number(item.id) === Number(id));
+
+if(!doc){
+alert("Document not found.");
+return;
+}
+
+const {data,error} = await supabaseClient
+.storage
+.from(BUCKET)
+.createSignedUrl(doc.file_path,60);
+
+if(error){
+alert("Could not open document: " + error.message);
+return;
+}
+
 window.open(data.signedUrl,"_blank");
 }
 
+// DELETE DOCUMENT
 async function deleteDocument(id){
-const doc=allDocuments.find(item=>Number(item.id)===Number(id));
-if(!doc){alert("Document not found.");return}
-if(!confirm("Are you sure you want to delete this document?"))return;
-const {error:storageError}=await supabaseClient.storage.from(BUCKET).remove([doc.file_path]);
-if(storageError){alert("Could not delete file: "+storageError.message);return}
-const {error:databaseError}=await supabaseClient.from("locker_documents")
-.delete().eq("id",doc.id).eq("user_id",currentUser.id);
-if(databaseError){alert("File deleted, but document record could not be deleted: "+databaseError.message);return}
+
+const doc = allDocuments.find(item=>Number(item.id) === Number(id));
+
+if(!doc){
+alert("Document not found.");
+return;
+}
+
+if(!confirm("Are you sure you want to delete this document?")){
+return;
+}
+
+const {error:storageError} = await supabaseClient
+.storage
+.from(BUCKET)
+.remove([doc.file_path]);
+
+if(storageError){
+alert("Could not delete file: " + storageError.message);
+return;
+}
+
+const {error:databaseError} = await supabaseClient
+.from("locker_documents")
+.delete()
+.eq("id",doc.id)
+.eq("user_id",currentUser.id);
+
+if(databaseError){
+alert("File deleted, but document record could not be deleted: " + databaseError.message);
+return;
+}
+
 alert("Document deleted successfully.");
+
 await loadDocuments();
 }
 
+// START APPLICATION
 checkSession();
+
 </script>
 </body>
 </html>
