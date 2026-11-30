@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -19,7 +20,7 @@ button{padding:11px 16px;border:0;border-radius:7px;background:#2864ad;color:whi
 button:disabled{opacity:.5}
 .secondary{background:#64748b}
 .danger{background:#d94848}
-.hidden{display:none}
+.hidden{display:none!important}
 .message{margin-top:12px;font-size:14px;overflow-wrap:anywhere}
 .stats{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:20px}
 .stat{background:white;padding:18px;border-radius:12px;box-shadow:0 3px 12px rgba(0,0,0,.05);border-left:4px solid #2864ad}
@@ -34,6 +35,42 @@ button:disabled{opacity:.5}
 .status.no-date{background:#e8edf5;color:#46546a}
 .top-row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 @media(min-width:600px){.stats{grid-template-columns:repeat(4,1fr)}}
+
+/* REMINDER POPUP */
+.modal-overlay{
+position:fixed;
+inset:0;
+background:rgba(15,23,42,.7);
+display:flex;
+align-items:center;
+justify-content:center;
+padding:18px;
+z-index:99999;
+}
+.modal-overlay.hidden{display:none!important}
+.modal{
+background:white;
+width:100%;
+max-width:480px;
+max-height:85vh;
+overflow-y:auto;
+padding:24px;
+border-radius:14px;
+box-shadow:0 10px 35px rgba(0,0,0,.25);
+}
+.modal h2{color:#b45309}
+.alert-item{
+padding:13px;
+border:1px solid #e1e7ef;
+border-radius:8px;
+margin:10px 0;
+overflow-wrap:anywhere;
+}
+.alert-item strong{display:block;margin-bottom:7px}
+.alert-item.expired{border-left:4px solid #d94848}
+.alert-item.soon{border-left:4px solid #e59b23}
+.modal-note{font-size:13px;color:#68758a;line-height:1.5}
+.close-button{width:100%;margin-top:12px}
 </style>
 </head>
 
@@ -43,7 +80,7 @@ button:disabled{opacity:.5}
 <h1>MyLife Locker</h1>
 <p class="subtitle">Your important documents, safely organised.</p>
 
-<!-- LOGIN AND SIGNUP -->
+<!-- LOGIN -->
 <div class="card" id="authSection">
 <h2>Welcome to MyLife Locker</h2>
 <input type="email" id="email" placeholder="Enter your email">
@@ -67,35 +104,28 @@ button:disabled{opacity:.5}
 </div>
 </div>
 
-<!-- SMART EXPIRY COUNTERS -->
 <div class="stats">
-
 <div class="stat">
 <div class="stat-label">Total Documents</div>
 <div class="stat-number" id="totalCount">0</div>
 </div>
-
 <div class="stat">
 <div class="stat-label">Expired</div>
 <div class="stat-number" id="expiredCount">0</div>
 </div>
-
 <div class="stat">
 <div class="stat-label">Expiring Soon</div>
 <div class="stat-number" id="soonCount">0</div>
 </div>
-
 <div class="stat">
 <div class="stat-label">Valid</div>
 <div class="stat-number" id="validCount">0</div>
 </div>
-
 </div>
 
 <!-- ADD DOCUMENT -->
 <div class="card">
 <h2>Add a New Document</h2>
-
 <form id="uploadForm">
 
 <label>Document Name</label>
@@ -120,15 +150,12 @@ button:disabled{opacity:.5}
 <input type="file" id="documentFile" accept=".pdf,image/*" required>
 
 <button type="submit" id="uploadButton">Upload Document</button>
-
 </form>
-
 <p id="uploadMessage" class="message"></p>
 </div>
 
 <!-- MY DOCUMENTS -->
 <div class="card">
-
 <h2>My Documents</h2>
 
 <label>Filter by Expiry Status</label>
@@ -146,8 +173,19 @@ button:disabled{opacity:.5}
 <div id="documentsList">
 <p>Loading documents...</p>
 </div>
-
 </div>
+</div>
+</div>
+
+<!-- EXPIRY POPUP -->
+<div id="expiryModal" class="modal-overlay hidden">
+<div class="modal">
+<h2>🔔 Document Expiry Reminder</h2>
+<p id="expiryPopupMessage">Please check these documents.</p>
+<div id="expiryAlertsList"></div>
+<p class="modal-note">Please renew your documents before their expiry dates.</p>
+<button onclick="goToDocuments()">View Documents</button>
+<button class="secondary close-button" onclick="closeExpiryPopup()">Close</button>
 </div>
 </div>
 
@@ -164,10 +202,10 @@ const BUCKET = "locker-files";
 
 let currentUser = null;
 let allDocuments = [];
+let expiryPopupShown = false;
 
 // SIGN UP
 async function signUp(){
-
 const email = document.getElementById("email").value.trim();
 const password = document.getElementById("password").value;
 const message = document.getElementById("authMessage");
@@ -179,10 +217,7 @@ return;
 
 message.textContent = "Creating account...";
 
-const {data,error} = await supabaseClient.auth.signUp({
-email,
-password
-});
+const {data,error} = await supabaseClient.auth.signUp({email,password});
 
 if(error){
 message.textContent = error.message;
@@ -191,7 +226,8 @@ return;
 
 if(data.session){
 message.textContent = "Account created.";
-await checkSession();
+currentUser = data.user;
+await showDashboard();
 }else{
 message.textContent = "Account created. Please check your email and confirm your account before logging in.";
 }
@@ -199,7 +235,6 @@ message.textContent = "Account created. Please check your email and confirm your
 
 // LOGIN
 async function signIn(){
-
 const email = document.getElementById("email").value.trim();
 const password = document.getElementById("password").value;
 const message = document.getElementById("authMessage");
@@ -212,8 +247,7 @@ return;
 message.textContent = "Logging in...";
 
 const {data,error} = await supabaseClient.auth.signInWithPassword({
-email,
-password
+email,password
 });
 
 if(error){
@@ -222,12 +256,12 @@ return;
 }
 
 currentUser = data.user;
+expiryPopupShown = false;
 await showDashboard();
 }
 
 // FORGOT PASSWORD
 async function resetPassword(){
-
 const email = document.getElementById("email").value.trim();
 const message = document.getElementById("authMessage");
 
@@ -239,7 +273,7 @@ return;
 message.textContent = "Sending password reset email...";
 
 const {error} = await supabaseClient.auth.resetPasswordForEmail(email,{
-redirectTo: window.location.origin + window.location.pathname
+redirectTo:window.location.origin + window.location.pathname
 });
 
 if(error){
@@ -252,11 +286,13 @@ message.textContent = "Password reset email requested. Check your inbox.";
 
 // LOGOUT
 async function signOut(){
-
 await supabaseClient.auth.signOut();
 
 currentUser = null;
 allDocuments = [];
+expiryPopupShown = false;
+
+closeExpiryPopup();
 
 document.getElementById("dashboard").classList.add("hidden");
 document.getElementById("authSection").classList.remove("hidden");
@@ -264,18 +300,17 @@ document.getElementById("authSection").classList.remove("hidden");
 
 // CHECK SESSION
 async function checkSession(){
-
 const {data} = await supabaseClient.auth.getSession();
 
 if(data.session){
 currentUser = data.session.user;
+expiryPopupShown = false;
 await showDashboard();
 }
 }
 
 // SHOW DASHBOARD
 async function showDashboard(){
-
 document.getElementById("authSection").classList.add("hidden");
 document.getElementById("dashboard").classList.remove("hidden");
 
@@ -287,13 +322,8 @@ await loadDocuments();
 
 // EXPIRY STATUS
 function getExpiryInfo(date){
-
 if(!date){
-return {
-text:"No expiry date",
-className:"no-date",
-status:"no-date"
-};
+return {text:"No expiry date",className:"no-date",status:"no-date"};
 }
 
 const today = new Date();
@@ -306,11 +336,7 @@ const difference = Math.ceil(
 );
 
 if(difference < 0){
-return {
-text:"Expired",
-className:"expired",
-status:"expired"
-};
+return {text:"Expired",className:"expired",status:"expired"};
 }
 
 if(difference <= 30){
@@ -321,28 +347,21 @@ status:"soon"
 };
 }
 
-return {
-text:"Valid",
-className:"valid",
-status:"valid"
-};
+return {text:"Valid",className:"valid",status:"valid"};
 }
 
-// UPDATE DASHBOARD COUNTERS
+// DASHBOARD COUNTERS
 function updateExpirySummary(){
-
 let expired = 0;
 let soon = 0;
 let valid = 0;
 
 allDocuments.forEach(doc=>{
-
 const info = getExpiryInfo(doc.expiry_date);
 
 if(info.status === "expired") expired++;
 else if(info.status === "soon") soon++;
 else if(info.status === "valid") valid++;
-
 });
 
 document.getElementById("totalCount").textContent = allDocuments.length;
@@ -351,11 +370,62 @@ document.getElementById("soonCount").textContent = soon;
 document.getElementById("validCount").textContent = valid;
 }
 
+// SHOW POPUP
+function showExpiryPopup(){
+
+const alerts = allDocuments.filter(doc=>{
+const info = getExpiryInfo(doc.expiry_date);
+return info.status === "expired" || info.status === "soon";
+});
+
+console.log("Expiry reminder documents:",alerts.length);
+
+if(alerts.length === 0){
+return;
+}
+
+const alertsList = document.getElementById("expiryAlertsList");
+
+alertsList.innerHTML = alerts.map(doc=>{
+const info = getExpiryInfo(doc.expiry_date);
+
+return `
+<div class="alert-item ${info.className}">
+<strong>${escapeHTML(doc.document_name)}</strong>
+<span>${escapeHTML(info.text)}</span>
+<p>Expiry Date: ${escapeHTML(doc.expiry_date)}</p>
+</div>
+`;
+}).join("");
+
+document.getElementById("expiryPopupMessage").textContent =
+"You have " + alerts.length + " document(s) that need your attention.";
+
+document.getElementById("expiryModal").classList.remove("hidden");
+
+expiryPopupShown = true;
+}
+
+// CLOSE POPUP
+function closeExpiryPopup(){
+document.getElementById("expiryModal").classList.add("hidden");
+}
+
+// VIEW DOCUMENTS FROM POPUP
+function goToDocuments(){
+closeExpiryPopup();
+
+document.getElementById("statusFilter").value = "all";
+
+document.getElementById("documentsList").scrollIntoView({
+behavior:"smooth",
+block:"start"
+});
+}
+
 // LOAD DOCUMENTS
 async function loadDocuments(){
-
 const list = document.getElementById("documentsList");
-
 list.innerHTML = "<p>Loading documents...</p>";
 
 const {data,error} = await supabaseClient
@@ -373,11 +443,14 @@ allDocuments = data || [];
 
 updateExpirySummary();
 filterDocuments();
+
+// Wait briefly for dashboard rendering, then show popup
+expiryPopupShown = false;
+setTimeout(showExpiryPopup,500);
 }
 
 // ESCAPE HTML
 function escapeHTML(value){
-
 return String(value ?? "").replace(/[&<>"']/g,char=>({
 "&":"&amp;",
 "<":"&lt;",
@@ -389,27 +462,18 @@ return String(value ?? "").replace(/[&<>"']/g,char=>({
 
 // FILTER DOCUMENTS
 function filterDocuments(){
-
 const search = document.getElementById("searchInput").value.toLowerCase().trim();
-
 const selectedStatus = document.getElementById("statusFilter").value;
 
 const filtered = allDocuments.filter(doc=>{
-
-const nameMatch =
-(doc.document_name || "").toLowerCase().includes(search);
-
-const categoryMatch =
-(doc.category || "").toLowerCase().includes(search);
-
+const nameMatch = (doc.document_name || "").toLowerCase().includes(search);
+const categoryMatch = (doc.category || "").toLowerCase().includes(search);
 const info = getExpiryInfo(doc.expiry_date);
 
 const statusMatch =
-selectedStatus === "all" ||
-info.status === selectedStatus;
+selectedStatus === "all" || info.status === selectedStatus;
 
 return (nameMatch || categoryMatch) && statusMatch;
-
 });
 
 displayDocuments(filtered);
@@ -417,7 +481,6 @@ displayDocuments(filtered);
 
 // DISPLAY DOCUMENTS
 function displayDocuments(documents){
-
 const list = document.getElementById("documentsList");
 
 if(!documents.length){
@@ -426,40 +489,28 @@ return;
 }
 
 list.innerHTML = documents.map(doc=>{
-
 const info = getExpiryInfo(doc.expiry_date);
 
 return `
 <div class="document">
-
 <h3>${escapeHTML(doc.document_name)}</h3>
-
 <p><strong>Category:</strong> ${escapeHTML(doc.category)}</p>
-
 <p><strong>Expiry Date:</strong>
 ${doc.expiry_date ? escapeHTML(doc.expiry_date) : "Not provided"}
 </p>
-
 <span class="status ${info.className}">
 ${escapeHTML(info.text)}
 </span>
-
 <br>
-
 <button onclick="viewDocument(${Number(doc.id)})">View</button>
-
 <button class="danger" onclick="deleteDocument(${Number(doc.id)})">Delete</button>
-
 </div>
 `;
-
 }).join("");
-
 }
 
 // UPLOAD DOCUMENT
 document.getElementById("uploadForm").addEventListener("submit",async function(event){
-
 event.preventDefault();
 
 if(!currentUser) return;
@@ -499,15 +550,11 @@ button.disabled = true;
 message.textContent = "Uploading document...";
 
 const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g,"_");
-
 const filePath = currentUser.id + "/" + Date.now() + "_" + safeName;
 
 try{
-
 const {error:uploadError} = await supabaseClient
-.storage
-.from(BUCKET)
-.upload(filePath,file);
+.storage.from(BUCKET).upload(filePath,file);
 
 if(uploadError) throw uploadError;
 
@@ -522,35 +569,24 @@ file_path:filePath
 });
 
 if(insertError){
-
-await supabaseClient.storage
-.from(BUCKET)
-.remove([filePath]);
-
+await supabaseClient.storage.from(BUCKET).remove([filePath]);
 throw insertError;
 }
 
 message.textContent = "Document uploaded successfully!";
-
 document.getElementById("uploadForm").reset();
 
 await loadDocuments();
 
 }catch(error){
-
 message.textContent = "Upload failed: " + error.message;
-
 }finally{
-
 button.disabled = false;
-
 }
-
 });
 
 // VIEW DOCUMENT
 async function viewDocument(id){
-
 const doc = allDocuments.find(item=>Number(item.id) === Number(id));
 
 if(!doc){
@@ -559,8 +595,7 @@ return;
 }
 
 const {data,error} = await supabaseClient
-.storage
-.from(BUCKET)
+.storage.from(BUCKET)
 .createSignedUrl(doc.file_path,60);
 
 if(error){
@@ -573,7 +608,6 @@ window.open(data.signedUrl,"_blank");
 
 // DELETE DOCUMENT
 async function deleteDocument(id){
-
 const doc = allDocuments.find(item=>Number(item.id) === Number(id));
 
 if(!doc){
@@ -586,8 +620,7 @@ return;
 }
 
 const {error:storageError} = await supabaseClient
-.storage
-.from(BUCKET)
+.storage.from(BUCKET)
 .remove([doc.file_path]);
 
 if(storageError){
@@ -607,14 +640,11 @@ return;
 }
 
 alert("Document deleted successfully.");
-
 await loadDocuments();
 }
 
 // START APPLICATION
 checkSession();
-
 </script>
 </body>
 </html>
-
