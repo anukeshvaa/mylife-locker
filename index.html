@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -20,6 +21,7 @@ button{padding:11px 16px;border:0;border-radius:7px;background:#2864ad;color:whi
 button:disabled{opacity:.5}
 .secondary{background:#64748b}
 .danger{background:#d94848}
+.download-button{background:#16845b}
 .hidden{display:none!important}
 .message{margin-top:12px;font-size:14px;overflow-wrap:anywhere}
 .stats{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:20px}
@@ -582,11 +584,33 @@ ${escapeHTML(info.text)}
 </span>
 <br>
 <button onclick="viewDocument(${Number(doc.id)})">View</button>
+<button class="download-button" onclick="downloadDocument(${Number(doc.id)})">Download</button>
 <button onclick="openDocumentEdit(${Number(doc.id)})">Edit</button>
 <button class="danger" onclick="deleteDocument(${Number(doc.id)})">Delete</button>
 </div>
 `;
 }).join("");
+}
+
+// DOWNLOAD DOCUMENT
+async function downloadDocument(id){
+const doc = allDocuments.find(item=>Number(item.id) === Number(id));
+
+if(!doc){
+alert("Document not found.");
+return;
+}
+
+const {data,error} = await supabaseClient
+.storage.from(BUCKET)
+.createSignedUrl(doc.file_path,60,{download:true});
+
+if(error){
+alert("Could not download document: " + error.message);
+return;
+}
+
+window.location.href = data.signedUrl;
 }
 
 // OPEN EDIT DOCUMENT FORM
