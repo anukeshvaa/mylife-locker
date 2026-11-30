@@ -43,7 +43,7 @@ button:disabled{opacity:.5}
 .event-badge.past{background:#ffe5e5;color:#b42318}
 @media(min-width:600px){.stats{grid-template-columns:repeat(4,1fr)}}
 
-/* REMINDER POPUP */
+/* MODALS */
 .modal-overlay{
 position:fixed;
 inset:0;
@@ -78,6 +78,7 @@ overflow-wrap:anywhere;
 .alert-item.soon{border-left:4px solid #e59b23}
 .modal-note{font-size:13px;color:#68758a;line-height:1.5}
 .close-button{width:100%;margin-top:12px}
+.edit-modal h2{color:#244b85}
 </style>
 </head>
 
@@ -230,6 +231,37 @@ Repeat this event every year
 </div>
 </div>
 
+<!-- EDIT DOCUMENT MODAL -->
+<div id="editDocumentModal" class="modal-overlay hidden">
+<div class="modal edit-modal">
+<h2>✏️ Edit Document Details</h2>
+
+<form id="editDocumentForm">
+<label>Document Name</label>
+<input type="text" id="editDocumentName" required>
+
+<label>Category</label>
+<select id="editDocumentCategory" required>
+<option value="Identity">Identity</option>
+<option value="Education">Education</option>
+<option value="Finance">Finance</option>
+<option value="Health">Health</option>
+<option value="Employment">Employment</option>
+<option value="Property">Property</option>
+<option value="Other">Other</option>
+</select>
+
+<label>Expiry Date (optional)</label>
+<input type="date" id="editExpiryDate">
+
+<button type="submit" id="saveDocumentEditButton">Save Changes</button>
+<button type="button" class="secondary" onclick="closeDocumentEdit()">Cancel</button>
+</form>
+
+<p id="editDocumentMessage" class="message"></p>
+</div>
+</div>
+
 <!-- EXPIRY POPUP -->
 <div id="expiryModal" class="modal-overlay hidden">
 <div class="modal">
@@ -257,6 +289,7 @@ let currentUser = null;
 let allDocuments = [];
 let allEvents = [];
 let expiryPopupShown = false;
+let editingDocumentId = null;
 
 // SIGN UP
 async function signUp(){
@@ -346,8 +379,8 @@ currentUser = null;
 allDocuments = [];
 allEvents = [];
 expiryPopupShown = false;
-
 closeExpiryPopup();
+closeDocumentEdit();
 
 document.getElementById("dashboard").classList.add("hidden");
 document.getElementById("authSection").classList.remove("hidden");
@@ -428,17 +461,12 @@ document.getElementById("validCount").textContent = valid;
 
 // SHOW POPUP
 function showExpiryPopup(){
-
 const alerts = allDocuments.filter(doc=>{
 const info = getExpiryInfo(doc.expiry_date);
 return info.status === "expired" || info.status === "soon";
 });
 
-console.log("Expiry reminder documents:",alerts.length);
-
-if(alerts.length === 0){
-return;
-}
+if(alerts.length === 0) return;
 
 const alertsList = document.getElementById("expiryAlertsList");
 
@@ -458,7 +486,6 @@ document.getElementById("expiryPopupMessage").textContent =
 "You have " + alerts.length + " document(s) that need your attention.";
 
 document.getElementById("expiryModal").classList.remove("hidden");
-
 expiryPopupShown = true;
 }
 
@@ -470,7 +497,6 @@ document.getElementById("expiryModal").classList.add("hidden");
 // VIEW DOCUMENTS FROM POPUP
 function goToDocuments(){
 closeExpiryPopup();
-
 document.getElementById("statusFilter").value = "all";
 
 document.getElementById("documentsList").scrollIntoView({
@@ -496,7 +522,6 @@ return;
 }
 
 allDocuments = data || [];
-
 updateExpirySummary();
 filterDocuments();
 
@@ -558,11 +583,97 @@ ${escapeHTML(info.text)}
 </span>
 <br>
 <button onclick="viewDocument(${Number(doc.id)})">View</button>
+<button onclick="openDocumentEdit(${Number(doc.id)})">Edit</button>
 <button class="danger" onclick="deleteDocument(${Number(doc.id)})">Delete</button>
 </div>
 `;
 }).join("");
 }
+
+// OPEN EDIT DOCUMENT FORM
+function openDocumentEdit(id){
+const doc = allDocuments.find(item=>Number(item.id) === Number(id));
+
+if(!doc){
+alert("Document not found.");
+return;
+}
+
+editingDocumentId = doc.id;
+
+document.getElementById("editDocumentName").value = doc.document_name || "";
+document.getElementById("editDocumentCategory").value = doc.category || "Other";
+document.getElementById("editExpiryDate").value = doc.expiry_date || "";
+document.getElementById("editDocumentMessage").textContent = "";
+
+document.getElementById("editDocumentModal").classList.remove("hidden");
+}
+
+// CLOSE EDIT DOCUMENT FORM
+function closeDocumentEdit(){
+document.getElementById("editDocumentModal").classList.add("hidden");
+document.getElementById("editDocumentForm").reset();
+document.getElementById("editDocumentMessage").textContent = "";
+editingDocumentId = null;
+}
+
+// SAVE DOCUMENT CHANGES
+document.getElementById("editDocumentForm").addEventListener("submit",async function(event){
+event.preventDefault();
+
+if(!currentUser || !editingDocumentId) return;
+
+const name = document.getElementById("editDocumentName").value.trim();
+const category = document.getElementById("editDocumentCategory").value;
+const expiryDate = document.getElementById("editExpiryDate").value;
+const message = document.getElementById("editDocumentMessage");
+const button = document.getElementById("saveDocumentEditButton");
+
+if(!name){
+message.textContent = "Please enter a document name.";
+return;
+}
+
+button.disabled = true;
+message.textContent = "Saving changes...";
+
+const {error} = await supabaseClient
+.from("locker_documents")
+.update({
+document_name:name,
+category:category,
+expiry_date:expiryDate || null
+})
+.eq("id",editingDocumentId)
+.eq("user_id",currentUser.id);
+
+button.disabled = false;
+
+if(error){
+message.textContent = "Could not update document: " + error.message;
+return;
+}
+
+message.textContent = "Document details updated successfully!";
+
+const updatedId = editingDocumentId;
+allDocuments = allDocuments.map(doc=>{
+if(Number(doc.id) === Number(updatedId)){
+return {
+...doc,
+document_name:name,
+category:category,
+expiry_date:expiryDate || null
+};
+}
+return doc;
+});
+
+updateExpirySummary();
+filterDocuments();
+
+setTimeout(closeDocumentEdit,700);
+});
 
 // UPLOAD DOCUMENT
 document.getElementById("uploadForm").addEventListener("submit",async function(event){
@@ -630,7 +741,6 @@ throw insertError;
 
 message.textContent = "Document uploaded successfully!";
 document.getElementById("uploadForm").reset();
-
 await loadDocuments();
 
 }catch(error){
@@ -741,7 +851,6 @@ const day = originalDate.getDate();
 
 let occurrence = new Date(year,month,day);
 
-// Handle February 29 in non-leap years.
 if(occurrence.getMonth() !== month){
 occurrence = new Date(year,1,28);
 }
@@ -892,7 +1001,6 @@ return;
 }
 
 message.textContent = id ? "Event updated successfully!" : "Event added successfully!";
-
 cancelEventEdit();
 await loadLifeEvents();
 });
