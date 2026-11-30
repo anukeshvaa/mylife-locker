@@ -42,38 +42,16 @@ button:disabled{opacity:.5}
 .event-badge{display:inline-block;padding:5px 9px;border-radius:20px;font-size:12px;margin:7px 0;background:#e8edf5;color:#46546a}
 .event-badge.today{background:#dcfce7;color:#166534}
 .event-badge.past{background:#ffe5e5;color:#b42318}
+.profile-note{font-size:13px;color:#68758a;line-height:1.5}
+hr{border:0;border-top:1px solid #e1e7ef;margin:22px 0}
 @media(min-width:600px){.stats{grid-template-columns:repeat(4,1fr)}}
 
 /* MODALS */
-.modal-overlay{
-position:fixed;
-inset:0;
-background:rgba(15,23,42,.7);
-display:flex;
-align-items:center;
-justify-content:center;
-padding:18px;
-z-index:99999;
-}
+.modal-overlay{position:fixed;inset:0;background:rgba(15,23,42,.7);display:flex;align-items:center;justify-content:center;padding:18px;z-index:99999}
 .modal-overlay.hidden{display:none!important}
-.modal{
-background:white;
-width:100%;
-max-width:480px;
-max-height:85vh;
-overflow-y:auto;
-padding:24px;
-border-radius:14px;
-box-shadow:0 10px 35px rgba(0,0,0,.25);
-}
+.modal{background:white;width:100%;max-width:480px;max-height:85vh;overflow-y:auto;padding:24px;border-radius:14px;box-shadow:0 10px 35px rgba(0,0,0,.25)}
 .modal h2{color:#b45309}
-.alert-item{
-padding:13px;
-border:1px solid #e1e7ef;
-border-radius:8px;
-margin:10px 0;
-overflow-wrap:anywhere;
-}
+.alert-item{padding:13px;border:1px solid #e1e7ef;border-radius:8px;margin:10px 0;overflow-wrap:anywhere}
 .alert-item strong{display:block;margin-bottom:7px}
 .alert-item.expired{border-left:4px solid #d94848}
 .alert-item.soon{border-left:4px solid #e59b23}
@@ -102,6 +80,35 @@ overflow-wrap:anywhere;
 
 <!-- DASHBOARD -->
 <div id="dashboard" class="hidden">
+
+<!-- PROFILE & ACCOUNT SETTINGS -->
+<div class="card">
+<h2>👤 Profile & Account Settings</h2>
+
+<label>Registered Email</label>
+<input type="email" id="profileEmail" readonly>
+
+<label>Your Name (optional)</label>
+<input type="text" id="profileName" maxlength="80" placeholder="Enter your name">
+
+<button onclick="saveProfile()" id="saveProfileButton">Save Profile</button>
+<p id="profileMessage" class="message"></p>
+<p class="profile-note">Your name is optional. You can update it whenever you like.</p>
+
+<hr>
+
+<h2>🔐 Change Password</h2>
+
+<label>New Password</label>
+<input type="password" id="newPassword" autocomplete="new-password" placeholder="Enter new password">
+
+<label>Confirm New Password</label>
+<input type="password" id="confirmPassword" autocomplete="new-password" placeholder="Confirm new password">
+
+<button onclick="changePassword()" id="changePasswordButton">Update Password</button>
+<p id="passwordMessage" class="message"></p>
+<p class="profile-note">Use at least 8 characters for your new password.</p>
+</div>
 
 <div class="card">
 <div class="top-row">
@@ -279,11 +286,7 @@ Repeat this event every year
 const SUPABASE_URL = "https://cwiqkwbnmblafcsxvfth.supabase.co";
 const SUPABASE_KEY = "sb_publishable_wOxLf6pA1Npg1X28m5_fXw_uBCOb5by";
 
-const supabaseClient = window.supabase.createClient(
-SUPABASE_URL,
-SUPABASE_KEY
-);
-
+const supabaseClient = window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 const BUCKET = "locker-files";
 
 let currentUser = null;
@@ -334,9 +337,7 @@ return;
 
 message.textContent = "Logging in...";
 
-const {data,error} = await supabaseClient.auth.signInWithPassword({
-email,password
-});
+const {data,error} = await supabaseClient.auth.signInWithPassword({email,password});
 
 if(error){
 message.textContent = error.message;
@@ -387,6 +388,88 @@ document.getElementById("dashboard").classList.add("hidden");
 document.getElementById("authSection").classList.remove("hidden");
 }
 
+// PROFILE: LOAD DETAILS
+function loadProfile(){
+if(!currentUser) return;
+
+document.getElementById("profileEmail").value = currentUser.email || "";
+document.getElementById("profileName").value =
+currentUser.user_metadata?.full_name || "";
+
+document.getElementById("welcomeMessage").textContent =
+currentUser.user_metadata?.full_name
+? "Welcome, " + currentUser.user_metadata.full_name + "!"
+: "Logged in as " + currentUser.email;
+}
+
+// PROFILE: SAVE NAME
+async function saveProfile(){
+if(!currentUser) return;
+
+const name = document.getElementById("profileName").value.trim();
+const message = document.getElementById("profileMessage");
+const button = document.getElementById("saveProfileButton");
+
+button.disabled = true;
+message.textContent = "Saving profile...";
+
+const {data,error} = await supabaseClient.auth.updateUser({
+data:{full_name:name}
+});
+
+button.disabled = false;
+
+if(error){
+message.textContent = "Could not save profile: " + error.message;
+return;
+}
+
+currentUser = data.user;
+loadProfile();
+message.textContent = "Profile updated successfully!";
+}
+
+// PROFILE: CHANGE PASSWORD
+async function changePassword(){
+if(!currentUser) return;
+
+const password = document.getElementById("newPassword").value;
+const confirmPassword = document.getElementById("confirmPassword").value;
+const message = document.getElementById("passwordMessage");
+const button = document.getElementById("changePasswordButton");
+
+if(!password || !confirmPassword){
+message.textContent = "Please fill in both password fields.";
+return;
+}
+
+if(password.length < 8){
+message.textContent = "Password must contain at least 8 characters.";
+return;
+}
+
+if(password !== confirmPassword){
+message.textContent = "Passwords do not match.";
+return;
+}
+
+button.disabled = true;
+message.textContent = "Updating password...";
+
+const {error} = await supabaseClient.auth.updateUser({password});
+
+button.disabled = false;
+
+if(error){
+message.textContent = "Could not update password: " + error.message;
+return;
+}
+
+document.getElementById("newPassword").value = "";
+document.getElementById("confirmPassword").value = "";
+message.textContent = "Password updated successfully!";
+}
+
 // CHECK SESSION
 async function checkSession(){
 const {data} = await supabaseClient.auth.getSession();
@@ -403,8 +486,7 @@ async function showDashboard(){
 document.getElementById("authSection").classList.add("hidden");
 document.getElementById("dashboard").classList.remove("hidden");
 
-document.getElementById("welcomeMessage").textContent =
-"Logged in as " + currentUser.email;
+loadProfile();
 
 await loadDocuments();
 await loadLifeEvents();
@@ -418,23 +500,15 @@ return {text:"No expiry date",className:"no-date",status:"no-date"};
 
 const today = new Date();
 today.setHours(0,0,0,0);
-
 const expiry = new Date(date + "T00:00:00");
-
-const difference = Math.ceil(
-(expiry - today) / (1000 * 60 * 60 * 24)
-);
+const difference = Math.ceil((expiry-today)/(1000*60*60*24));
 
 if(difference < 0){
 return {text:"Expired",className:"expired",status:"expired"};
 }
 
 if(difference <= 30){
-return {
-text:"Expiring in " + difference + " days",
-className:"soon",
-status:"soon"
-};
+return {text:"Expiring in " + difference + " days",className:"soon",status:"soon"};
 }
 
 return {text:"Valid",className:"valid",status:"valid"};
@@ -442,52 +516,47 @@ return {text:"Valid",className:"valid",status:"valid"};
 
 // DASHBOARD COUNTERS
 function updateExpirySummary(){
-let expired = 0;
-let soon = 0;
-let valid = 0;
+let expired=0,soon=0,valid=0;
 
 allDocuments.forEach(doc=>{
-const info = getExpiryInfo(doc.expiry_date);
-
-if(info.status === "expired") expired++;
-else if(info.status === "soon") soon++;
-else if(info.status === "valid") valid++;
+const info=getExpiryInfo(doc.expiry_date);
+if(info.status==="expired") expired++;
+else if(info.status==="soon") soon++;
+else if(info.status==="valid") valid++;
 });
 
-document.getElementById("totalCount").textContent = allDocuments.length;
-document.getElementById("expiredCount").textContent = expired;
-document.getElementById("soonCount").textContent = soon;
-document.getElementById("validCount").textContent = valid;
+document.getElementById("totalCount").textContent=allDocuments.length;
+document.getElementById("expiredCount").textContent=expired;
+document.getElementById("soonCount").textContent=soon;
+document.getElementById("validCount").textContent=valid;
 }
 
 // SHOW POPUP
 function showExpiryPopup(){
-const alerts = allDocuments.filter(doc=>{
-const info = getExpiryInfo(doc.expiry_date);
-return info.status === "expired" || info.status === "soon";
+const alerts=allDocuments.filter(doc=>{
+const info=getExpiryInfo(doc.expiry_date);
+return info.status==="expired" || info.status==="soon";
 });
 
-if(alerts.length === 0) return;
+if(alerts.length===0) return;
 
-const alertsList = document.getElementById("expiryAlertsList");
+const alertsList=document.getElementById("expiryAlertsList");
 
-alertsList.innerHTML = alerts.map(doc=>{
-const info = getExpiryInfo(doc.expiry_date);
-
+alertsList.innerHTML=alerts.map(doc=>{
+const info=getExpiryInfo(doc.expiry_date);
 return `
 <div class="alert-item ${info.className}">
 <strong>${escapeHTML(doc.document_name)}</strong>
 <span>${escapeHTML(info.text)}</span>
 <p>Expiry Date: ${escapeHTML(doc.expiry_date)}</p>
-</div>
-`;
+</div>`;
 }).join("");
 
-document.getElementById("expiryPopupMessage").textContent =
-"You have " + alerts.length + " document(s) that need your attention.";
+document.getElementById("expiryPopupMessage").textContent=
+"You have "+alerts.length+" document(s) that need your attention.";
 
 document.getElementById("expiryModal").classList.remove("hidden");
-expiryPopupShown = true;
+expiryPopupShown=true;
 }
 
 // CLOSE POPUP
@@ -498,63 +567,52 @@ document.getElementById("expiryModal").classList.add("hidden");
 // VIEW DOCUMENTS FROM POPUP
 function goToDocuments(){
 closeExpiryPopup();
-document.getElementById("statusFilter").value = "all";
-
-document.getElementById("documentsList").scrollIntoView({
-behavior:"smooth",
-block:"start"
-});
+document.getElementById("statusFilter").value="all";
+document.getElementById("documentsList").scrollIntoView({behavior:"smooth",block:"start"});
 }
 
 // LOAD DOCUMENTS
 async function loadDocuments(){
-const list = document.getElementById("documentsList");
-list.innerHTML = "<p>Loading documents...</p>";
+const list=document.getElementById("documentsList");
+list.innerHTML="<p>Loading documents...</p>";
 
-const {data,error} = await supabaseClient
+const {data,error}=await supabaseClient
 .from("locker_documents")
 .select("*")
 .eq("user_id",currentUser.id)
 .order("id",{ascending:false});
 
 if(error){
-list.innerHTML = "<p>Could not load documents: " + escapeHTML(error.message) + "</p>";
+list.innerHTML="<p>Could not load documents: "+escapeHTML(error.message)+"</p>";
 return;
 }
 
-allDocuments = data || [];
+allDocuments=data||[];
 updateExpirySummary();
 filterDocuments();
 
-expiryPopupShown = false;
+expiryPopupShown=false;
 setTimeout(showExpiryPopup,500);
 }
 
 // ESCAPE HTML
 function escapeHTML(value){
-return String(value ?? "").replace(/[&<>"']/g,char=>({
-"&":"&amp;",
-"<":"&lt;",
-">":"&gt;",
-'"':"&quot;",
-"'":"&#39;"
+return String(value??"").replace(/[&<>"']/g,char=>({
+"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
 })[char]);
 }
 
 // FILTER DOCUMENTS
 function filterDocuments(){
-const search = document.getElementById("searchInput").value.toLowerCase().trim();
-const selectedStatus = document.getElementById("statusFilter").value;
+const search=document.getElementById("searchInput").value.toLowerCase().trim();
+const selectedStatus=document.getElementById("statusFilter").value;
 
-const filtered = allDocuments.filter(doc=>{
-const nameMatch = (doc.document_name || "").toLowerCase().includes(search);
-const categoryMatch = (doc.category || "").toLowerCase().includes(search);
-const info = getExpiryInfo(doc.expiry_date);
-
-const statusMatch =
-selectedStatus === "all" || info.status === selectedStatus;
-
-return (nameMatch || categoryMatch) && statusMatch;
+const filtered=allDocuments.filter(doc=>{
+const nameMatch=(doc.document_name||"").toLowerCase().includes(search);
+const categoryMatch=(doc.category||"").toLowerCase().includes(search);
+const info=getExpiryInfo(doc.expiry_date);
+const statusMatch=selectedStatus==="all" || info.status===selectedStatus;
+return (nameMatch||categoryMatch)&&statusMatch;
 });
 
 displayDocuments(filtered);
@@ -562,73 +620,52 @@ displayDocuments(filtered);
 
 // DISPLAY DOCUMENTS
 function displayDocuments(documents){
-const list = document.getElementById("documentsList");
+const list=document.getElementById("documentsList");
 
 if(!documents.length){
-list.innerHTML = "<p>No documents found for this filter.</p>";
+list.innerHTML="<p>No documents found for this filter.</p>";
 return;
 }
 
-list.innerHTML = documents.map(doc=>{
-const info = getExpiryInfo(doc.expiry_date);
-
+list.innerHTML=documents.map(doc=>{
+const info=getExpiryInfo(doc.expiry_date);
 return `
 <div class="document">
 <h3>${escapeHTML(doc.document_name)}</h3>
 <p><strong>Category:</strong> ${escapeHTML(doc.category)}</p>
-<p><strong>Expiry Date:</strong>
-${doc.expiry_date ? escapeHTML(doc.expiry_date) : "Not provided"}
-</p>
-<span class="status ${info.className}">
-${escapeHTML(info.text)}
-</span>
+<p><strong>Expiry Date:</strong> ${doc.expiry_date?escapeHTML(doc.expiry_date):"Not provided"}</p>
+<span class="status ${info.className}">${escapeHTML(info.text)}</span>
 <br>
 <button onclick="viewDocument(${Number(doc.id)})">View</button>
 <button class="download-button" onclick="downloadDocument(${Number(doc.id)})">Download</button>
 <button onclick="openDocumentEdit(${Number(doc.id)})">Edit</button>
 <button class="danger" onclick="deleteDocument(${Number(doc.id)})">Delete</button>
-</div>
-`;
+</div>`;
 }).join("");
 }
 
 // DOWNLOAD DOCUMENT
 async function downloadDocument(id){
-const doc = allDocuments.find(item=>Number(item.id) === Number(id));
+const doc=allDocuments.find(item=>Number(item.id)===Number(id));
+if(!doc){alert("Document not found.");return;}
 
-if(!doc){
-alert("Document not found.");
-return;
-}
-
-const {data,error} = await supabaseClient
-.storage.from(BUCKET)
+const {data,error}=await supabaseClient.storage.from(BUCKET)
 .createSignedUrl(doc.file_path,60,{download:true});
 
-if(error){
-alert("Could not download document: " + error.message);
-return;
-}
-
-window.location.href = data.signedUrl;
+if(error){alert("Could not download document: "+error.message);return;}
+window.location.href=data.signedUrl;
 }
 
 // OPEN EDIT DOCUMENT FORM
 function openDocumentEdit(id){
-const doc = allDocuments.find(item=>Number(item.id) === Number(id));
+const doc=allDocuments.find(item=>Number(item.id)===Number(id));
+if(!doc){alert("Document not found.");return;}
 
-if(!doc){
-alert("Document not found.");
-return;
-}
-
-editingDocumentId = doc.id;
-
-document.getElementById("editDocumentName").value = doc.document_name || "";
-document.getElementById("editDocumentCategory").value = doc.category || "Other";
-document.getElementById("editExpiryDate").value = doc.expiry_date || "";
-document.getElementById("editDocumentMessage").textContent = "";
-
+editingDocumentId=doc.id;
+document.getElementById("editDocumentName").value=doc.document_name||"";
+document.getElementById("editDocumentCategory").value=doc.category||"Other";
+document.getElementById("editExpiryDate").value=doc.expiry_date||"";
+document.getElementById("editDocumentMessage").textContent="";
 document.getElementById("editDocumentModal").classList.remove("hidden");
 }
 
@@ -636,124 +673,90 @@ document.getElementById("editDocumentModal").classList.remove("hidden");
 function closeDocumentEdit(){
 document.getElementById("editDocumentModal").classList.add("hidden");
 document.getElementById("editDocumentForm").reset();
-document.getElementById("editDocumentMessage").textContent = "";
-editingDocumentId = null;
+document.getElementById("editDocumentMessage").textContent="";
+editingDocumentId=null;
 }
 
 // SAVE DOCUMENT CHANGES
 document.getElementById("editDocumentForm").addEventListener("submit",async function(event){
 event.preventDefault();
+if(!currentUser||!editingDocumentId)return;
 
-if(!currentUser || !editingDocumentId) return;
+const name=document.getElementById("editDocumentName").value.trim();
+const category=document.getElementById("editDocumentCategory").value;
+const expiryDate=document.getElementById("editExpiryDate").value;
+const message=document.getElementById("editDocumentMessage");
+const button=document.getElementById("saveDocumentEditButton");
 
-const name = document.getElementById("editDocumentName").value.trim();
-const category = document.getElementById("editDocumentCategory").value;
-const expiryDate = document.getElementById("editExpiryDate").value;
-const message = document.getElementById("editDocumentMessage");
-const button = document.getElementById("saveDocumentEditButton");
+if(!name){message.textContent="Please enter a document name.";return;}
 
-if(!name){
-message.textContent = "Please enter a document name.";
-return;
-}
+button.disabled=true;
+message.textContent="Saving changes...";
 
-button.disabled = true;
-message.textContent = "Saving changes...";
+const {error}=await supabaseClient.from("locker_documents")
+.update({document_name:name,category:category,expiry_date:expiryDate||null})
+.eq("id",editingDocumentId).eq("user_id",currentUser.id);
 
-const {error} = await supabaseClient
-.from("locker_documents")
-.update({
-document_name:name,
-category:category,
-expiry_date:expiryDate || null
-})
-.eq("id",editingDocumentId)
-.eq("user_id",currentUser.id);
+button.disabled=false;
 
-button.disabled = false;
+if(error){message.textContent="Could not update document: "+error.message;return;}
 
-if(error){
-message.textContent = "Could not update document: " + error.message;
-return;
-}
+message.textContent="Document details updated successfully!";
+const updatedId=editingDocumentId;
 
-message.textContent = "Document details updated successfully!";
-
-const updatedId = editingDocumentId;
-allDocuments = allDocuments.map(doc=>{
-if(Number(doc.id) === Number(updatedId)){
-return {
-...doc,
-document_name:name,
-category:category,
-expiry_date:expiryDate || null
-};
+allDocuments=allDocuments.map(doc=>{
+if(Number(doc.id)===Number(updatedId)){
+return {...doc,document_name:name,category:category,expiry_date:expiryDate||null};
 }
 return doc;
 });
 
 updateExpirySummary();
 filterDocuments();
-
 setTimeout(closeDocumentEdit,700);
 });
 
 // UPLOAD DOCUMENT
 document.getElementById("uploadForm").addEventListener("submit",async function(event){
 event.preventDefault();
+if(!currentUser)return;
 
-if(!currentUser) return;
+const name=document.getElementById("documentName").value.trim();
+const category=document.getElementById("category").value;
+const expiryDate=document.getElementById("expiryDate").value;
+const file=document.getElementById("documentFile").files[0];
+const message=document.getElementById("uploadMessage");
+const button=document.getElementById("uploadButton");
 
-const name = document.getElementById("documentName").value.trim();
-const category = document.getElementById("category").value;
-const expiryDate = document.getElementById("expiryDate").value;
-const file = document.getElementById("documentFile").files[0];
+if(!file){message.textContent="Please select a file.";return;}
 
-const message = document.getElementById("uploadMessage");
-const button = document.getElementById("uploadButton");
-
-if(!file){
-message.textContent = "Please select a file.";
-return;
-}
-
-const allowedTypes = [
-"application/pdf",
-"image/jpeg",
-"image/png",
-"image/webp",
-"image/gif"
-];
+const allowedTypes=["application/pdf","image/jpeg","image/png","image/webp","image/gif"];
 
 if(!allowedTypes.includes(file.type)){
-message.textContent = "Please upload a PDF or supported image.";
+message.textContent="Please upload a PDF or supported image.";
 return;
 }
 
-if(file.size > 10 * 1024 * 1024){
-message.textContent = "File size must be less than 10 MB.";
+if(file.size>10*1024*1024){
+message.textContent="File size must be less than 10 MB.";
 return;
 }
 
-button.disabled = true;
-message.textContent = "Uploading document...";
+button.disabled=true;
+message.textContent="Uploading document...";
 
-const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g,"_");
-const filePath = currentUser.id + "/" + Date.now() + "_" + safeName;
+const safeName=file.name.replace(/[^a-zA-Z0-9._-]/g,"_");
+const filePath=currentUser.id+"/"+Date.now()+"_"+safeName;
 
 try{
-const {error:uploadError} = await supabaseClient
-.storage.from(BUCKET).upload(filePath,file);
+const {error:uploadError}=await supabaseClient.storage.from(BUCKET).upload(filePath,file);
+if(uploadError)throw uploadError;
 
-if(uploadError) throw uploadError;
-
-const {error:insertError} = await supabaseClient
-.from("locker_documents")
-.insert({
+const {error:insertError}=await supabaseClient.from("locker_documents").insert({
 user_id:currentUser.id,
 document_name:name,
 category:category,
-expiry_date:expiryDate || null,
+expiry_date:expiryDate||null,
 file_path:filePath
 });
 
@@ -762,68 +765,45 @@ await supabaseClient.storage.from(BUCKET).remove([filePath]);
 throw insertError;
 }
 
-message.textContent = "Document uploaded successfully!";
+message.textContent="Document uploaded successfully!";
 document.getElementById("uploadForm").reset();
 await loadDocuments();
 
 }catch(error){
-message.textContent = "Upload failed: " + error.message;
+message.textContent="Upload failed: "+error.message;
 }finally{
-button.disabled = false;
+button.disabled=false;
 }
 });
 
 // VIEW DOCUMENT
 async function viewDocument(id){
-const doc = allDocuments.find(item=>Number(item.id) === Number(id));
+const doc=allDocuments.find(item=>Number(item.id)===Number(id));
+if(!doc){alert("Document not found.");return;}
 
-if(!doc){
-alert("Document not found.");
-return;
-}
-
-const {data,error} = await supabaseClient
-.storage.from(BUCKET)
+const {data,error}=await supabaseClient.storage.from(BUCKET)
 .createSignedUrl(doc.file_path,60);
 
-if(error){
-alert("Could not open document: " + error.message);
-return;
-}
-
+if(error){alert("Could not open document: "+error.message);return;}
 window.open(data.signedUrl,"_blank");
 }
 
 // DELETE DOCUMENT
 async function deleteDocument(id){
-const doc = allDocuments.find(item=>Number(item.id) === Number(id));
+const doc=allDocuments.find(item=>Number(item.id)===Number(id));
+if(!doc){alert("Document not found.");return;}
 
-if(!doc){
-alert("Document not found.");
-return;
-}
+if(!confirm("Are you sure you want to delete this document?"))return;
 
-if(!confirm("Are you sure you want to delete this document?")){
-return;
-}
+const {error:storageError}=await supabaseClient.storage.from(BUCKET).remove([doc.file_path]);
 
-const {error:storageError} = await supabaseClient
-.storage.from(BUCKET)
-.remove([doc.file_path]);
+if(storageError){alert("Could not delete file: "+storageError.message);return;}
 
-if(storageError){
-alert("Could not delete file: " + storageError.message);
-return;
-}
-
-const {error:databaseError} = await supabaseClient
-.from("locker_documents")
-.delete()
-.eq("id",doc.id)
-.eq("user_id",currentUser.id);
+const {error:databaseError}=await supabaseClient.from("locker_documents")
+.delete().eq("id",doc.id).eq("user_id",currentUser.id);
 
 if(databaseError){
-alert("File deleted, but document record could not be deleted: " + databaseError.message);
+alert("File deleted, but document record could not be deleted: "+databaseError.message);
 return;
 }
 
@@ -831,127 +811,87 @@ alert("Document deleted successfully.");
 await loadDocuments();
 }
 
-// ================================
 // IMPORTANT DATES & LIFE EVENTS
-// ================================
-
 function parseLocalDate(dateString){
-const parts = dateString.split("-").map(Number);
+const parts=dateString.split("-").map(Number);
 return new Date(parts[0],parts[1]-1,parts[2]);
 }
 
 function formatEventDate(date){
-return date.toLocaleDateString("en-IN",{
-day:"numeric",
-month:"long",
-year:"numeric"
-});
+return date.toLocaleDateString("en-IN",{day:"numeric",month:"long",year:"numeric"});
 }
 
 function dateDifference(date){
-const today = new Date();
+const today=new Date();
 today.setHours(0,0,0,0);
-
-const first = Date.UTC(today.getFullYear(),today.getMonth(),today.getDate());
-const second = Date.UTC(date.getFullYear(),date.getMonth(),date.getDate());
-
+const first=Date.UTC(today.getFullYear(),today.getMonth(),today.getDate());
+const second=Date.UTC(date.getFullYear(),date.getMonth(),date.getDate());
 return Math.round((second-first)/86400000);
 }
 
 function getNextEventDate(item){
-const originalDate = parseLocalDate(item.event_date);
+const originalDate=parseLocalDate(item.event_date);
+if(!item.is_recurring)return originalDate;
 
-if(!item.is_recurring){
-return originalDate;
-}
-
-const today = new Date();
+const today=new Date();
 today.setHours(0,0,0,0);
 
 function makeOccurrence(year){
-const month = originalDate.getMonth();
-const day = originalDate.getDate();
-
-let occurrence = new Date(year,month,day);
-
-if(occurrence.getMonth() !== month){
-occurrence = new Date(year,1,28);
-}
-
+const month=originalDate.getMonth();
+const day=originalDate.getDate();
+let occurrence=new Date(year,month,day);
+if(occurrence.getMonth()!==month)occurrence=new Date(year,1,28);
 return occurrence;
 }
 
-let nextDate = makeOccurrence(today.getFullYear());
-
-if(nextDate < today){
-nextDate = makeOccurrence(today.getFullYear()+1);
-}
-
+let nextDate=makeOccurrence(today.getFullYear());
+if(nextDate<today)nextDate=makeOccurrence(today.getFullYear()+1);
 return nextDate;
 }
 
 function getEventCategoryEmoji(category){
-const emojis = {
-Birthday:"🎂",
-Anniversary:"❤️",
-Family:"👨‍👩‍👧",
-Personal:"⭐",
-Work:"💼",
-Other:"📌"
-};
-
-return emojis[category] || "📌";
+const emojis={Birthday:"🎂",Anniversary:"❤️",Family:"👨‍👩‍👧",Personal:"⭐",Work:"💼",Other:"📌"};
+return emojis[category]||"📌";
 }
 
 // LOAD EVENTS
 async function loadLifeEvents(){
-const list = document.getElementById("eventsList");
-list.innerHTML = "<p>Loading events...</p>";
+const list=document.getElementById("eventsList");
+list.innerHTML="<p>Loading events...</p>";
 
-const {data,error} = await supabaseClient
-.from("life_events")
-.select("*")
-.eq("user_id",currentUser.id)
-.order("event_date",{ascending:true});
+const {data,error}=await supabaseClient.from("life_events")
+.select("*").eq("user_id",currentUser.id).order("event_date",{ascending:true});
 
 if(error){
-list.innerHTML = "<p>Could not load events: " + escapeHTML(error.message) + "</p>";
+list.innerHTML="<p>Could not load events: "+escapeHTML(error.message)+"</p>";
 return;
 }
 
-allEvents = data || [];
+allEvents=data||[];
 displayLifeEvents();
 }
 
 // DISPLAY EVENTS
 function displayLifeEvents(){
-const list = document.getElementById("eventsList");
+const list=document.getElementById("eventsList");
 
-if(allEvents.length === 0){
-list.innerHTML = "<p>No important dates added yet. Add your first event above!</p>";
+if(allEvents.length===0){
+list.innerHTML="<p>No important dates added yet. Add your first event above!</p>";
 return;
 }
 
-const sortedEvents = [...allEvents].sort((a,b)=>{
-return getNextEventDate(a)-getNextEventDate(b);
-});
+const sortedEvents=[...allEvents].sort((a,b)=>getNextEventDate(a)-getNextEventDate(b));
 
-list.innerHTML = sortedEvents.map(item=>{
-const nextDate = getNextEventDate(item);
-const days = dateDifference(nextDate);
+list.innerHTML=sortedEvents.map(item=>{
+const nextDate=getNextEventDate(item);
+const days=dateDifference(nextDate);
 
-let badgeText = "";
-let badgeClass = "";
+let badgeText="";
+let badgeClass="";
 
-if(days === 0){
-badgeText = "Today";
-badgeClass = "today";
-}else if(days > 0){
-badgeText = "In " + days + " days";
-}else{
-badgeText = "Past event";
-badgeClass = "past";
-}
+if(days===0){badgeText="Today";badgeClass="today";}
+else if(days>0){badgeText="In "+days+" days";}
+else{badgeText="Past event";badgeClass="past";}
 
 return `
 <div class="event-item">
@@ -959,45 +899,39 @@ return `
 <p><strong>Category:</strong> ${escapeHTML(item.event_category)}</p>
 <p class="event-date"><strong>Date:</strong> ${formatEventDate(nextDate)}</p>
 <span class="event-badge ${badgeClass}">${badgeText}</span>
-${item.is_recurring ? '<p class="event-date">🔁 Repeats every year</p>' : ''}
-${item.notes ? '<p><strong>Notes:</strong> ' + escapeHTML(item.notes) + '</p>' : ''}
+${item.is_recurring?'<p class="event-date">🔁 Repeats every year</p>':''}
+${item.notes?'<p><strong>Notes:</strong> '+escapeHTML(item.notes)+'</p>':''}
 <br>
 <button onclick="editLifeEvent(${Number(item.id)})">Edit</button>
 <button class="danger" onclick="deleteLifeEvent(${Number(item.id)})">Delete</button>
-</div>
-`;
+</div>`;
 }).join("");
 }
 
 // ADD OR UPDATE EVENT
 document.getElementById("eventForm").addEventListener("submit",async function(event){
 event.preventDefault();
+if(!currentUser)return;
 
-if(!currentUser) return;
+const id=document.getElementById("eventId").value;
+const title=document.getElementById("eventTitle").value.trim();
+const category=document.getElementById("eventCategory").value;
+const date=document.getElementById("eventDate").value;
+const notes=document.getElementById("eventNotes").value.trim();
+const recurring=document.getElementById("eventRecurring").checked;
+const message=document.getElementById("eventMessage");
+const button=document.getElementById("eventSaveButton");
 
-const id = document.getElementById("eventId").value;
-const title = document.getElementById("eventTitle").value.trim();
-const category = document.getElementById("eventCategory").value;
-const date = document.getElementById("eventDate").value;
-const notes = document.getElementById("eventNotes").value.trim();
-const recurring = document.getElementById("eventRecurring").checked;
+if(!title||!date){message.textContent="Please enter an event title and date.";return;}
 
-const message = document.getElementById("eventMessage");
-const button = document.getElementById("eventSaveButton");
+button.disabled=true;
+message.textContent=id?"Updating event...":"Adding event...";
 
-if(!title || !date){
-message.textContent = "Please enter an event title and date.";
-return;
-}
-
-button.disabled = true;
-message.textContent = id ? "Updating event..." : "Adding event...";
-
-const eventData = {
+const eventData={
 event_title:title,
 event_category:category,
 event_date:date,
-notes:notes || null,
+notes:notes||null,
 is_recurring:recurring,
 user_id:currentUser.id
 };
@@ -1005,82 +939,67 @@ user_id:currentUser.id
 let result;
 
 if(id){
-result = await supabaseClient
-.from("life_events")
-.update(eventData)
-.eq("id",Number(id))
-.eq("user_id",currentUser.id);
+result=await supabaseClient.from("life_events").update(eventData)
+.eq("id",Number(id)).eq("user_id",currentUser.id);
 }else{
-result = await supabaseClient
-.from("life_events")
-.insert(eventData);
+result=await supabaseClient.from("life_events").insert(eventData);
 }
 
-button.disabled = false;
+button.disabled=false;
 
 if(result.error){
-message.textContent = "Could not save event: " + result.error.message;
+message.textContent="Could not save event: "+result.error.message;
 return;
 }
 
-message.textContent = id ? "Event updated successfully!" : "Event added successfully!";
+message.textContent=id?"Event updated successfully!":"Event added successfully!";
 cancelEventEdit();
 await loadLifeEvents();
 });
 
 // EDIT EVENT
 function editLifeEvent(id){
-const item = allEvents.find(event=>Number(event.id) === Number(id));
+const item=allEvents.find(event=>Number(event.id)===Number(id));
+if(!item)return;
 
-if(!item) return;
+document.getElementById("eventId").value=item.id;
+document.getElementById("eventTitle").value=item.event_title;
+document.getElementById("eventCategory").value=item.event_category;
+document.getElementById("eventDate").value=item.event_date;
+document.getElementById("eventNotes").value=item.notes||"";
+document.getElementById("eventRecurring").checked=item.is_recurring;
 
-document.getElementById("eventId").value = item.id;
-document.getElementById("eventTitle").value = item.event_title;
-document.getElementById("eventCategory").value = item.event_category;
-document.getElementById("eventDate").value = item.event_date;
-document.getElementById("eventNotes").value = item.notes || "";
-document.getElementById("eventRecurring").checked = item.is_recurring;
-
-document.getElementById("eventSaveButton").textContent = "Update Event";
+document.getElementById("eventSaveButton").textContent="Update Event";
 document.getElementById("cancelEditButton").classList.remove("hidden");
-document.getElementById("eventMessage").textContent = "Editing event...";
+document.getElementById("eventMessage").textContent="Editing event...";
 
-document.getElementById("eventForm").scrollIntoView({
-behavior:"smooth",
-block:"center"
-});
+document.getElementById("eventForm").scrollIntoView({behavior:"smooth",block:"center"});
 }
 
 // CANCEL EDIT
 function cancelEventEdit(){
 document.getElementById("eventForm").reset();
-document.getElementById("eventId").value = "";
-document.getElementById("eventSaveButton").textContent = "Add Event";
+document.getElementById("eventId").value="";
+document.getElementById("eventSaveButton").textContent="Add Event";
 document.getElementById("cancelEditButton").classList.add("hidden");
 }
 
 // DELETE EVENT
 async function deleteLifeEvent(id){
-const item = allEvents.find(event=>Number(event.id) === Number(id));
+const item=allEvents.find(event=>Number(event.id)===Number(id));
+if(!item)return;
 
-if(!item) return;
+if(!confirm("Are you sure you want to delete this event?"))return;
 
-if(!confirm("Are you sure you want to delete this event?")){
-return;
-}
-
-const {error} = await supabaseClient
-.from("life_events")
-.delete()
-.eq("id",Number(id))
-.eq("user_id",currentUser.id);
+const {error}=await supabaseClient.from("life_events")
+.delete().eq("id",Number(id)).eq("user_id",currentUser.id);
 
 if(error){
-alert("Could not delete event: " + error.message);
+alert("Could not delete event: "+error.message);
 return;
 }
 
-document.getElementById("eventMessage").textContent = "Event deleted successfully.";
+document.getElementById("eventMessage").textContent="Event deleted successfully.";
 await loadLifeEvents();
 }
 
