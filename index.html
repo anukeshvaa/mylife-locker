@@ -1,17 +1,19 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>MyLife Locker</title>
+
 <link rel="manifest" href="./manifest.json">
-<link rel="icon" type="image/png" href="./icon-192.png?v=4">
-<link rel="apple-touch-icon" href="./icon-192.png?v=4">
+<link rel="icon" type="image/png" href="./icon-192.png?v=5">
+<link rel="apple-touch-icon" href="./icon-192.png?v=5">
+
 <meta name="theme-color" content="#244b85">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="MyLife Locker">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
+
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -20,6 +22,8 @@ body{margin:0;padding:20px;font-family:Arial,sans-serif;background:#f3f6fb;color
 .container{max-width:850px;margin:auto}
 h1{text-align:center;color:#244b85}
 .subtitle{text-align:center;color:#68758a;margin-bottom:15px}
+.app-logo{text-align:center;margin:10px 0 15px}
+.app-logo img{width:100px;height:100px;object-fit:contain}
 .install-area{text-align:center;margin:10px 0 25px}
 .install-button{background:#16845b;color:white;font-weight:bold;padding:13px 22px;border-radius:9px;font-size:15px}
 .install-message{font-size:13px;color:#68758a;line-height:1.5;margin-top:8px}
@@ -71,6 +75,11 @@ hr{border:0;border-top:1px solid #e1e7ef;margin:22px 0}
 
 <body>
 <div class="container">
+
+<!-- APP LOGO -->
+<div class="app-logo">
+<img src="./icon-192.png?v=5" alt="MyLife Locker Logo">
+</div>
 
 <h1>MyLife Locker</h1>
 <p class="subtitle">Your important documents, safely organised.</p>
@@ -250,7 +259,7 @@ Repeat this event every year
 </div>
 
 <script>
-const SUPABASE_URL = "https://cwiqkwbnmblafcsxvfth.supabase.co";
+  const SUPABASE_URL = "https://cwiqkwbnmblafcsxvfth.supabase.co";
 const SUPABASE_KEY = "sb_publishable_wOxLf6pA1Npg1X28m5_fXw_uBCOb5by";
 const supabaseClient = window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 const BUCKET = "locker-files";
@@ -806,3 +815,4 @@ navigator.serviceWorker.register("./service-worker.js")
 </script>
 </body>
 </html>
+  
