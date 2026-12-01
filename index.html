@@ -70,13 +70,25 @@ hr{border:0;border-top:1px solid #e1e7ef;margin:22px 0}
 .modal-note{font-size:13px;color:#68758a;line-height:1.5}
 .close-button{width:100%;margin-top:12px}
 .edit-modal h2{color:#244b85}
+
+/* CATEGORY FOLDERS */
+.folder-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin-top:16px}
+.folder-card{background:#f8faff;border:1px solid #e0e8f3;border-radius:12px;padding:17px 12px;text-align:center;cursor:pointer;min-width:0}
+.folder-card:active{background:#eaf1fc}
+.folder-icon{font-size:34px;margin-bottom:9px}
+.folder-name{font-weight:bold;color:#244b85;font-size:15px;overflow-wrap:anywhere}
+.folder-count{font-size:13px;color:#68758a;margin-top:7px}
+.folder-heading{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.back-button{background:#64748b;margin:0}
+.folder-title{margin:0;color:#244b85;font-size:19px}
+.folder-description{font-size:13px;color:#68758a;margin:5px 0 15px}
+@media(min-width:600px){.folder-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style>
 </head>
 
 <body>
 <div class="container">
 
-<!-- APP LOGO -->
 <div class="app-logo">
 <img src="./icon-192.png?v=5" alt="MyLife Locker Logo">
 </div>
@@ -84,14 +96,11 @@ hr{border:0;border-top:1px solid #e1e7ef;margin:22px 0}
 <h1>MyLife Locker</h1>
 <p class="subtitle">Your important documents, safely organised.</p>
 
-<!-- INSTALL APP -->
 <div class="install-area">
 <button type="button" class="install-button" id="installAppButton" onclick="installMyLifeLocker()">
 📲 Install MyLife Locker
 </button>
-<p id="installMessage" class="install-message">
-Add MyLife Locker to your Home Screen for easy access.
-</p>
+<p id="installMessage" class="install-message">Add MyLife Locker to your Home Screen for easy access.</p>
 </div>
 
 <!-- LOGIN -->
@@ -145,6 +154,7 @@ Add MyLife Locker to your Home Screen for easy access.
 <div class="stat"><div class="stat-label">Valid</div><div class="stat-number" id="validCount">0</div></div>
 </div>
 
+<!-- UPLOAD -->
 <div class="card">
 <h2>Add a New Document</h2>
 <form id="uploadForm">
@@ -170,8 +180,26 @@ Add MyLife Locker to your Home Screen for easy access.
 <p id="uploadMessage" class="message"></p>
 </div>
 
-<div class="card">
-<h2>My Documents</h2>
+<!-- MY DOCUMENTS: FOLDER VIEW -->
+<div class="card" id="myDocumentsCard">
+<h2>📁 My Documents</h2>
+
+<div id="folderView">
+<p class="folder-description">Choose a folder to view your documents by category.</p>
+<div id="foldersList" class="folder-grid">
+<p>Loading folders...</p>
+</div>
+</div>
+
+<div id="categoryDocumentsView" class="hidden">
+<div class="folder-heading">
+<button class="back-button" type="button" onclick="backToFolders()">← Back</button>
+<div>
+<h2 class="folder-title" id="selectedFolderTitle">Documents</h2>
+<p class="folder-description" id="selectedFolderCount"></p>
+</div>
+</div>
+
 <label>Filter by Expiry Status</label>
 <select id="statusFilter" onchange="filterDocuments()">
 <option value="all">All Documents</option>
@@ -180,11 +208,15 @@ Add MyLife Locker to your Home Screen for easy access.
 <option value="valid">Valid</option>
 <option value="no-date">No Expiry Date</option>
 </select>
-<label>Search Documents</label>
-<input type="text" id="searchInput" placeholder="Search by document name or category..." oninput="filterDocuments()">
-<div id="documentsList"><p>Loading documents...</p></div>
+
+<label>Search in this folder</label>
+<input type="text" id="searchInput" placeholder="Search document name..." oninput="filterDocuments()">
+
+<div id="documentsList"></div>
+</div>
 </div>
 
+<!-- LIFE EVENTS -->
 <div class="card">
 <h2>📅 Important Dates & Life Events</h2>
 <p>Keep track of birthdays, anniversaries and other important dates.</p>
@@ -217,6 +249,7 @@ Repeat this event every year
 <h2 style="margin-top:25px">My Important Dates</h2>
 <div id="eventsList"><p>Loading events...</p></div>
 </div>
+
 </div>
 </div>
 
@@ -259,7 +292,7 @@ Repeat this event every year
 </div>
 
 <script>
-  const SUPABASE_URL = "https://cwiqkwbnmblafcsxvfth.supabase.co";
+const SUPABASE_URL = "https://cwiqkwbnmblafcsxvfth.supabase.co";
 const SUPABASE_KEY = "sb_publishable_wOxLf6pA1Npg1X28m5_fXw_uBCOb5by";
 const supabaseClient = window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 const BUCKET = "locker-files";
@@ -269,6 +302,17 @@ let allDocuments = [];
 let allEvents = [];
 let expiryPopupShown = false;
 let editingDocumentId = null;
+let selectedCategory = null;
+
+const categories = [
+{ name:"Identity", icon:"🪪" },
+{ name:"Education", icon:"🎓" },
+{ name:"Finance", icon:"💳" },
+{ name:"Health", icon:"🏥" },
+{ name:"Employment", icon:"💼" },
+{ name:"Property", icon:"🏠" },
+{ name:"Other", icon:"📁" }
+];
 
 // INSTALL APP
 let deferredInstallPrompt = null;
@@ -281,17 +325,17 @@ window.navigator.standalone === true;
 }
 
 function setInstallMessage(message){
-if(installMessage) installMessage.textContent = message;
+if(installMessage)installMessage.textContent=message;
 }
 
 window.addEventListener("beforeinstallprompt",function(event){
 event.preventDefault();
-deferredInstallPrompt = event;
+deferredInstallPrompt=event;
 setInstallMessage("Your device supports direct installation. Tap Install MyLife Locker.");
 });
 
 window.addEventListener("appinstalled",function(){
-deferredInstallPrompt = null;
+deferredInstallPrompt=null;
 installButton.classList.add("hidden");
 setInstallMessage("MyLife Locker has been installed successfully!");
 });
@@ -301,26 +345,18 @@ if(isAppInstalled()){
 setInstallMessage("MyLife Locker is already installed on this device.");
 return;
 }
-
-const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
-
+const isIOS=/iPhone|iPad|iPod/i.test(navigator.userAgent);
 if(isIOS){
 setInstallMessage("To install: Open this website in Safari, tap the Share button, scroll down and select Add to Home Screen. Then tap Add.");
 return;
 }
-
 if(deferredInstallPrompt){
 deferredInstallPrompt.prompt();
-const choice = await deferredInstallPrompt.userChoice;
-if(choice.outcome === "accepted"){
-setInstallMessage("Installation started. Follow your device instructions.");
-}else{
-setInstallMessage("Installation was cancelled. You can install it later.");
-}
-deferredInstallPrompt = null;
+const choice=await deferredInstallPrompt.userChoice;
+setInstallMessage(choice.outcome==="accepted"?"Installation started. Follow your device instructions.":"Installation was cancelled. You can install it later.");
+deferredInstallPrompt=null;
 return;
 }
-
 setInstallMessage("Open your browser menu and choose Install app or Add to Home Screen.");
 }
 
@@ -380,6 +416,7 @@ await supabaseClient.auth.signOut();
 currentUser=null;
 allDocuments=[];
 allEvents=[];
+selectedCategory=null;
 expiryPopupShown=false;
 closeExpiryPopup();
 closeDocumentEdit();
@@ -475,6 +512,7 @@ document.getElementById("soonCount").textContent=soon;
 document.getElementById("validCount").textContent=valid;
 }
 
+// EXPIRY POPUP
 function showExpiryPopup(){
 const alerts=allDocuments.filter(doc=>{
 const info=getExpiryInfo(doc.expiry_date);
@@ -501,46 +539,96 @@ document.getElementById("expiryModal").classList.add("hidden");
 
 function goToDocuments(){
 closeExpiryPopup();
-document.getElementById("statusFilter").value="all";
-document.getElementById("documentsList").scrollIntoView({behavior:"smooth",block:"start"});
+backToFolders();
+document.getElementById("myDocumentsCard").scrollIntoView({behavior:"smooth",block:"start"});
 }
 
-// LOAD DOCUMENTS
-async function loadDocuments(){
-const list=document.getElementById("documentsList");
-list.innerHTML="<p>Loading documents...</p>";
-const {data,error}=await supabaseClient.from("locker_documents")
-.select("*").eq("user_id",currentUser.id).order("id",{ascending:false});
-if(error){list.innerHTML="<p>Could not load documents: "+escapeHTML(error.message)+"</p>";return;}
-allDocuments=data||[];
-updateExpirySummary();
-filterDocuments();
-expiryPopupShown=false;
-setTimeout(showExpiryPopup,500);
-}
-
+// ESCAPE HTML
 function escapeHTML(value){
 return String(value??"").replace(/[&<>"']/g,char=>({
 "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
 })[char]);
 }
 
+// LOAD DOCUMENTS
+async function loadDocuments(){
+const folders=document.getElementById("foldersList");
+folders.innerHTML="<p>Loading folders...</p>";
+const {data,error}=await supabaseClient.from("locker_documents")
+.select("*").eq("user_id",currentUser.id).order("id",{ascending:false});
+if(error){
+folders.innerHTML="<p>Could not load documents: "+escapeHTML(error.message)+"</p>";
+return;
+}
+allDocuments=data||[];
+updateExpirySummary();
+renderFolders();
+if(selectedCategory){
+openCategory(selectedCategory,false);
+}
+expiryPopupShown=false;
+setTimeout(showExpiryPopup,500);
+}
+
+// FOLDER DISPLAY
+function renderFolders(){
+const folders=document.getElementById("foldersList");
+if(allDocuments.length===0){
+folders.innerHTML="<p>No documents yet. Upload your first document to get started!</p>";
+return;
+}
+folders.innerHTML=categories.map(category=>{
+const count=allDocuments.filter(doc=>doc.category===category.name).length;
+return `<div class="folder-card" onclick="openCategory('${category.name}')">
+<div class="folder-icon">${category.icon}</div>
+<div class="folder-name">${category.name}</div>
+<div class="folder-count">${count} document${count===1?"":"s"}</div>
+</div>`;
+}).join("");
+}
+
+function openCategory(category,scroll=true){
+selectedCategory=category;
+const details=categories.find(item=>item.name===category);
+document.getElementById("folderView").classList.add("hidden");
+document.getElementById("categoryDocumentsView").classList.remove("hidden");
+document.getElementById("selectedFolderTitle").textContent=(details?.icon||"📁")+" "+category;
+const count=allDocuments.filter(doc=>doc.category===category).length;
+document.getElementById("selectedFolderCount").textContent=count+" document"+(count===1?"":"s")+" in this folder";
+document.getElementById("statusFilter").value="all";
+document.getElementById("searchInput").value="";
+filterDocuments();
+if(scroll)document.getElementById("myDocumentsCard").scrollIntoView({behavior:"smooth",block:"start"});
+}
+
+function backToFolders(){
+selectedCategory=null;
+document.getElementById("categoryDocumentsView").classList.add("hidden");
+document.getElementById("folderView").classList.remove("hidden");
+renderFolders();
+}
+
+// FILTER DOCUMENTS INSIDE SELECTED FOLDER
 function filterDocuments(){
+if(!selectedCategory)return;
 const search=document.getElementById("searchInput").value.toLowerCase().trim();
 const selectedStatus=document.getElementById("statusFilter").value;
 const filtered=allDocuments.filter(doc=>{
+const categoryMatch=doc.category===selectedCategory;
 const nameMatch=(doc.document_name||"").toLowerCase().includes(search);
-const categoryMatch=(doc.category||"").toLowerCase().includes(search);
 const info=getExpiryInfo(doc.expiry_date);
 const statusMatch=selectedStatus==="all"||info.status===selectedStatus;
-return(nameMatch||categoryMatch)&&statusMatch;
+return categoryMatch&&nameMatch&&statusMatch;
 });
 displayDocuments(filtered);
 }
 
 function displayDocuments(documents){
 const list=document.getElementById("documentsList");
-if(!documents.length){list.innerHTML="<p>No documents found for this filter.</p>";return;}
+if(!documents.length){
+list.innerHTML="<p>No documents found in this folder for the selected filter.</p>";
+return;
+}
 list.innerHTML=documents.map(doc=>{
 const info=getExpiryInfo(doc.expiry_date);
 return `<div class="document">
@@ -556,6 +644,7 @@ return `<div class="document">
 }).join("");
 }
 
+// DOWNLOAD DOCUMENT
 async function downloadDocument(id){
 const doc=allDocuments.find(item=>Number(item.id)===Number(id));
 if(!doc){alert("Document not found.");return;}
@@ -564,6 +653,7 @@ if(error){alert("Could not download document: "+error.message);return;}
 window.location.href=data.signedUrl;
 }
 
+// EDIT DOCUMENT
 function openDocumentEdit(id){
 const doc=allDocuments.find(item=>Number(item.id)===Number(id));
 if(!doc){alert("Document not found.");return;}
@@ -605,7 +695,11 @@ if(Number(doc.id)===Number(updatedId))return{...doc,document_name:name,category:
 return doc;
 });
 updateExpirySummary();
-filterDocuments();
+renderFolders();
+if(selectedCategory!==category){
+selectedCategory=category;
+}
+openCategory(category,false);
 setTimeout(closeDocumentEdit,700);
 });
 
@@ -645,6 +739,7 @@ message.textContent="Upload failed: "+error.message;
 }finally{button.disabled=false;}
 });
 
+// VIEW DOCUMENT
 async function viewDocument(id){
 const doc=allDocuments.find(item=>Number(item.id)===Number(id));
 if(!doc){alert("Document not found.");return;}
@@ -653,6 +748,7 @@ if(error){alert("Could not open document: "+error.message);return;}
 window.open(data.signedUrl,"_blank");
 }
 
+// DELETE DOCUMENT
 async function deleteDocument(id){
 const doc=allDocuments.find(item=>Number(item.id)===Number(id));
 if(!doc){alert("Document not found.");return;}
@@ -815,4 +911,3 @@ navigator.serviceWorker.register("./service-worker.js")
 </script>
 </body>
 </html>
-  
